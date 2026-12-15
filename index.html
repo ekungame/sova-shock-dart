@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>SOVA DOUBLE SHOCK // スパイク解除阻止シミュレーター</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;900&family=Rajdhani:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Top Tactical Bar -->
+      <header class="top-bar">
+        <div class="brand-wrap">
+          <img class="brand-icon" src="./assets/fx_shock_bolt.jpg" alt="Shock Dart" />
+          <div>
+            <h1 class="brand-title">SOVA <span>DOUBLE SHOCK</span></h1>
+            <div class="brand-sub">スパイク上2連ショックダーツ解除阻止ミニゲーム</div>
+          </div>
+        </div>
+
+        <div class="stage-tabs" id="stage-tabs">
+          <button class="stage-btn active" data-stage="0">ASCENT A</button>
+          <button class="stage-btn" data-stage="1">BIND A</button>
+          <button class="stage-btn" data-stage="2">HAVEN C</button>
+        </div>
+
+        <div class="top-actions">
+          <button class="hud-pill-btn" id="btn-outcomes">
+            結末図鑑 <strong id="outcome-count">0/8</strong>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Side-View VALORANT Stage -->
+      <main class="stage-viewport">
+        <div class="canvas-frame">
+          <canvas id="game-canvas" width="1280" height="720"></canvas>
+          <div class="stage-tip-bar" id="stage-tip">
+            画面ドラッグでも角度調整可能！2発の角度・チャージ・バウンドを決めて撃て！
+          </div>
+        </div>
+      </main>
+
+      <!-- Bottom VALORANT Ability Control Deck -->
+      <section class="control-deck" id="control-deck">
+        <!-- Row 1: Shot Selector + Delay + Ghost -->
+        <div class="deck-row top-row">
+          <div class="shot-switch">
+            <button class="shot-tab active shot-1" id="tab-shot-1" data-shot="1">
+              <span class="shot-badge">1発目</span>
+              <span class="shot-summary" id="sum-shot-1">89° / C3 / B0</span>
+            </button>
+            <button class="shot-tab shot-2" id="tab-shot-2" data-shot="2">
+              <span class="shot-badge">2発目</span>
+              <span class="shot-summary" id="sum-shot-2">89° / C2 / B0</span>
+            </button>
+          </div>
+
+          <div class="delay-control">
+            <span class="ctrl-mini-label">2発目間隔</span>
+            <div class="delay-btns" id="delay-btns">
+              <button class="mini-chip" data-delay="0.5">0.5s</button>
+              <button class="mini-chip active" data-delay="1.0">1.0s</button>
+              <button class="mini-chip" data-delay="1.5">1.5s</button>
+              <button class="mini-chip" data-delay="2.0">2.0s</button>
+            </div>
+          </div>
+
+          <button class="mini-chip ghost-toggle active" id="btn-ghost" title="前回の軌跡を表示">
+            前回軌跡: ON
+          </button>
+        </div>
+
+        <!-- Row 2: Aim Angle -->
+        <div class="deck-row angle-row">
+          <div class="ctrl-label-col">
+            <span class="ctrl-label">向き (角度)</span>
+            <strong class="angle-readout" id="angle-val">89°</strong>
+          </div>
+          <button class="nudge-btn" data-nudge="5">←5°</button>
+          <button class="nudge-btn" data-nudge="1">←1°</button>
+          <input
+            type="range"
+            id="angle-slider"
+            class="angle-slider"
+            min="10"
+            max="170"
+            step="1"
+            value="89"
+          />
+          <button class="nudge-btn" data-nudge="-1">1°→</button>
+          <button class="nudge-btn" data-nudge="-5">5°→</button>
+        </div>
+
+        <!-- Row 3: Charge + Bounce + FIRE -->
+        <div class="deck-row bottom-row">
+          <div class="ability-group">
+            <span class="ctrl-label">チャージ</span>
+            <div class="charge-bars" id="charge-btns">
+              <button class="charge-btn" data-charge="0">0</button>
+              <button class="charge-btn" data-charge="1">1</button>
+              <button class="charge-btn" data-charge="2">2</button>
+              <button class="charge-btn active" data-charge="3">MAX</button>
+            </div>
+          </div>
+
+          <div class="ability-group">
+            <span class="ctrl-label">バウンド</span>
+            <div class="bounce-btns" id="bounce-btns">
+              <button class="bounce-btn active" data-bounce="0">0回</button>
+              <button class="bounce-btn" data-bounce="1">1回</button>
+              <button class="bounce-btn" data-bounce="2">2回</button>
+            </div>
+          </div>
+
+          <button class="fire-btn" id="btn-fire">
+            <img class="fire-icon" src="./assets/fx_shock_bolt.jpg" alt="" />
+            <span>
+              <strong id="fire-btn-label">FIRE!</strong>
+              <small id="fire-btn-sub">2連射して退避</small>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Result Modal -->
+      <div class="modal-backdrop hidden" id="result-modal">
+        <div class="modal-card result-card" id="result-card">
+          <div class="result-badge" id="result-badge">CLUTCH // VICTORY</div>
+          <h2 class="result-title" id="result-title">DOUBLE SHOCK KILL!!</h2>
+          <p class="result-sub" id="result-sub"></p>
+
+          <div class="shot-report-grid" id="shot-report-grid"></div>
+
+          <div class="chat-box" id="result-chat"></div>
+
+          <div class="result-actions">
+            <button class="sec-btn" id="btn-open-outcomes-from-result">結末図鑑を見る</button>
+            <button class="pri-btn" id="btn-retry">調整してもう1回撃つ</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Outcomes Collection Modal -->
+      <div class="modal-backdrop hidden" id="outcomes-modal">
+        <div class="modal-card outcomes-card">
+          <div class="modal-head">
+            <div>
+              <h2>結末パターン図鑑</h2>
+              <div class="modal-meta" id="outcomes-meta">発見: 0 / 8 ・ 勝利数: 0</div>
+            </div>
+            <button class="close-btn" id="btn-close-outcomes">×</button>
+          </div>
+          <div class="outcomes-grid" id="outcomes-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

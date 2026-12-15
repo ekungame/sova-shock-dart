@@ -1,0 +1,263 @@
+import { OutcomeId, OutcomeRecord, StageConfig } from './types';
+
+export const WORLD_W = 1280;
+export const WORLD_H = 720;
+export const GROUND_Y = 590;
+export const GRAVITY = 520;
+
+export const CHARGE_SPEEDS: Record<0 | 1 | 2 | 3, number> = {
+  0: 460,
+  1: 720,
+  2: 980,
+  3: 1240,
+};
+
+export const SHOCK_BLAST_RADIUS = 112;
+export const SHOCK_MAX_DAMAGE = 90;
+
+export const STAGES: StageConfig[] = [
+  {
+    id: 'ascent_a',
+    name: 'ASCENT // A SITE',
+    subtitle: '開けた青空＆ジェネレーター壁反射',
+    difficulty: 'STANDARD',
+    windAccelX: 0,
+    spikeX: 650,
+    allyX: 165,
+    retreatX: 285,
+    enemySpawnX: 1170,
+    enemyArriveDelay: 1.55,
+    defuseDuration: 4.5,
+    skyTint: 'rgba(14, 30, 48, 0.14)',
+    tip: '真上付近のFULLチャージ＋2発目ディレイ、または右壁バウンドで解除中に2発落とせ！',
+    obstacles: [
+      {
+        id: 'gen_box',
+        label: 'GENERATOR',
+        x: 445,
+        y: 455,
+        w: 95,
+        h: 135,
+        color: '#2b3b4b',
+        borderColor: '#67d4ff',
+        kind: 'box',
+      },
+      {
+        id: 'right_wall',
+        label: 'HEAVEN WALL',
+        x: 970,
+        y: 190,
+        w: 44,
+        h: 255,
+        color: '#3a4654',
+        borderColor: '#ff4655',
+        kind: 'wall',
+      },
+      {
+        id: 'left_arch',
+        label: 'A MAIN',
+        x: 345,
+        y: 150,
+        w: 36,
+        h: 190,
+        color: '#323f4d',
+        borderColor: '#94a3b8',
+        kind: 'wall',
+      },
+    ],
+  },
+  {
+    id: 'bind_a',
+    name: 'BIND // A SITE',
+    subtitle: '天井アーチあり・バウンド必須マップ',
+    difficulty: 'BOUNCE TECH',
+    windAccelX: 0,
+    spikeX: 675,
+    allyX: 155,
+    retreatX: 275,
+    enemySpawnX: 1170,
+    enemyArriveDelay: 1.5,
+    defuseDuration: 4.5,
+    skyTint: 'rgba(64, 38, 18, 0.22)',
+    tip: '頭上に低い天井あり！0バウンド真上撃ちは天井に刺さるぞ。1〜2バウンドで跳ね返せ！',
+    obstacles: [
+      {
+        id: 'roof_slab',
+        label: 'SITE ROOF (BOUNCE!)',
+        x: 520,
+        y: 95,
+        w: 320,
+        h: 34,
+        color: '#4b3b30',
+        borderColor: '#f59e0b',
+        kind: 'ceiling',
+      },
+      {
+        id: 'truck_box',
+        label: 'TRUCK',
+        x: 425,
+        y: 460,
+        w: 115,
+        h: 130,
+        color: '#3c4a3e',
+        borderColor: '#a3e635',
+        kind: 'box',
+      },
+      {
+        id: 'lamps_wall',
+        label: 'U-HALL WALL',
+        x: 965,
+        y: 156,
+        w: 42,
+        h: 270,
+        color: '#4a3d33',
+        borderColor: '#ff4655',
+        kind: 'wall',
+      },
+    ],
+  },
+  {
+    id: 'haven_c',
+    name: 'HAVEN // C SITE',
+    subtitle: '向かい風＆味方接近・超シビア配置',
+    difficulty: 'EXPERT',
+    windAccelX: -62,
+    spikeX: 670,
+    allyX: 215,
+    retreatX: 335,
+    enemySpawnX: 1170,
+    enemyArriveDelay: 1.45,
+    defuseDuration: 4.3,
+    skyTint: 'rgba(18, 36, 54, 0.28)',
+    tip: '左向きに強風(-62)が吹いている！真上90°は流されて味方や自分に直撃するので右に補正しろ！',
+    obstacles: [
+      {
+        id: 'c_box',
+        label: 'DEFAULT BOX',
+        x: 470,
+        y: 455,
+        w: 92,
+        h: 135,
+        color: '#2e3846',
+        borderColor: '#38bdf8',
+        kind: 'box',
+      },
+      {
+        id: 'back_wall',
+        label: 'C BACK WALL',
+        x: 960,
+        y: 165,
+        w: 44,
+        h: 280,
+        color: '#374151',
+        borderColor: '#ff4655',
+        kind: 'wall',
+      },
+    ],
+  },
+];
+
+export const OUTCOMES: Record<OutcomeId, OutcomeRecord> = {
+  double_shock_kill: {
+    id: 'double_shock_kill',
+    title: 'DOUBLE SHOCK KILL!!',
+    badge: 'CLUTCH // VICTORY',
+    isVictory: true,
+    subtitle: '解除中の敵にショックダーツ2発が完璧に命中！神ラインアップでラウンド勝利！',
+    chatLines: [
+      { sender: 'Ally (Sage)', team: 'ally', text: 'ナイスゥゥゥ!! マジでプロソーヴァやん!!' },
+      { sender: 'Enemy (Defender)', team: 'enemy', text: 'は？？？どこから降ってきたんだよクソゲー！！' },
+      { sender: 'SYSTEM', team: 'system', text: 'SPIKE DETONATED — ATTACKERS WIN' },
+    ],
+  },
+  single_hit_defused: {
+    id: 'single_hit_defused',
+    title: '1発ヒット…だが解除された！',
+    badge: 'ALMOST // DEFEAT',
+    isVictory: false,
+    subtitle: '1発は敵に当たって大ダメージを与えたが、2発目が外れてHPわずかで解除を通された！',
+    chatLines: [
+      { sender: 'Enemy (Defender)', team: 'enemy', text: 'あぶねえええHPミリ残りで解除通ったわwww' },
+      { sender: 'Ally (Sage)', team: 'ally', text: '惜しい！あと1発当たってれば勝ってたのに…！' },
+    ],
+  },
+  ally_teamkill: {
+    id: 'ally_teamkill',
+    title: '味方に直撃！フレンドリーファイア！',
+    badge: 'TEAM KILL // REPORT',
+    isVictory: false,
+    subtitle: 'メイン側で援護していた味方にショックダーツが直撃して味方が死亡…敵は悠々解除。',
+    chatLines: [
+      { sender: 'Ally (Sage)', team: 'ally', text: 'おいソーヴァ何してんねん！！俺を殺すな！！' },
+      { sender: 'Enemy (Defender)', team: 'enemy', text: '味方キルありがとうございまーすww ez' },
+      { sender: 'SYSTEM', team: 'system', text: '味方へのフレンドリーファイアが記録されました' },
+    ],
+  },
+  self_shock: {
+    id: 'self_shock',
+    title: '自分に直撃！痛恨の自爆！！',
+    badge: 'SELF SHOCK // DEFEAT',
+    isVictory: false,
+    subtitle: '「ショックダーツ！」と叫んだ数秒後、退避中の自分自身に矢が降ってきて感電死！',
+    chatLines: [
+      { sender: 'Sova (You)', team: 'ally', text: 'あ……（バチバチバチッ）' },
+      { sender: 'Ally (Sage)', team: 'ally', text: '自分で撃って自分で死んでて草' },
+      { sender: 'Enemy (Defender)', team: 'enemy', text: 'clip it!! クリップ撮ったわwww' },
+    ],
+  },
+  chaos_both_dead: {
+    id: 'chaos_both_dead',
+    title: 'カオス！敵も味方もまとめて感電！',
+    badge: 'CHAOS // DRAW-ISH',
+    isVictory: false,
+    subtitle: '敵にも当てたが味方（または自分）も巻き込む大惨事！戦場は青い雷撃で阿鼻叫喚！',
+    chatLines: [
+      { sender: 'Ally (Sage)', team: 'ally', text: '敵に当てたのは偉いけど俺まで焼くな！！' },
+      { sender: 'Enemy (Defender)', team: 'enemy', text: 'なにが起きたんだこのサイト…' },
+    ],
+  },
+  too_early_empty: {
+    id: 'too_early_empty',
+    title: '着弾が早すぎる！誰もいない！',
+    badge: 'TOO EARLY // DEFEAT',
+    isVictory: false,
+    subtitle: 'スパイクの位置には落ちたが、敵が解除に来る前に爆発終了。チャージ不足または遅延不足！',
+    chatLines: [
+      { sender: 'Enemy (Defender)', team: 'enemy', text: 'あ、先に撃ち終わった？じゃあ安全に解除しまーす' },
+      { sender: 'Ally (Sage)', team: 'ally', text: '滞空時間が短いよ！もっと高チャージかバウンドで遅らせて！' },
+    ],
+  },
+  too_late_defused: {
+    id: 'too_late_defused',
+    title: '着弾が遅すぎる！解除完了後に落下！',
+    badge: 'TOO LATE // DEFEAT',
+    isVictory: false,
+    subtitle: '敵がスパイクを解除し終わった直後に空から矢が降ってきた…。ディレイが長すぎた！',
+    chatLines: [
+      { sender: 'Enemy (Defender)', team: 'enemy', text: '解除おわったよ〜んw 空からなんか降ってきてて草' },
+      { sender: 'Ally (Sage)', team: 'ally', text: 'タイミングあと1〜2秒早ければ当たってた！' },
+    ],
+  },
+  whiff_missed: {
+    id: 'whiff_missed',
+    title: 'スパイクに落ちない！どこ撃ってんの！？',
+    badge: 'WHIFF // DEFEAT',
+    isVictory: false,
+    subtitle: 'ショックダーツが場外や全然関係ない壁・天井へ吸い込まれていき、敵はノーダメージ解除！',
+    chatLines: [
+      { sender: 'Enemy (Defender)', team: 'enemy', text: '空になんか飛んでったけど大丈夫そ？ ez defuse' },
+      { sender: 'Ally (Sage)', team: 'ally', text: 'ラインアップ忘れてて草。角度とバウンド見直そう！' },
+    ],
+  },
+};
+
+export const ALL_OUTCOME_IDS: OutcomeId[] = [
+  'double_shock_kill',
+  'single_hit_defused',
+  'ally_teamkill',
+  'self_shock',
+  'chaos_both_dead',
+  'too_early_empty',
+  'too_late_defused',
+  'whiff_missed',
+];
