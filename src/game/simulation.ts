@@ -1,3 +1,4 @@
+import { CutInType, WeaponIconType } from './artwork';
 import {
   ALLY_BRAWL_SHOUTS,
   ALLY_SPRAY_SHOUTS,
@@ -11,11 +12,13 @@ import {
   GRAVITY,
   GROUND_BOUNCE_RESTITUTION,
   GROUND_Y,
+  LEFT_WALL_X,
   PLANT_QUOTES,
   RIGHT_WALL_X,
   SHOCK_BLAST_RADIUS,
   SHOCK_MAX_DAMAGE,
   SPIKE_X,
+  WALL_TOP_Y,
   WORLD_W,
 } from './stages';
 import {
@@ -64,6 +67,7 @@ export class ShockDartSimulation {
   private sprayTimer = 0;
   private brimTauntTimer = 0;
   private smokeWaitTimer = 0;
+  private brimTauntCutInShown = false;
 
   constructor() {
     const saved = this.loadSave();
@@ -143,7 +147,7 @@ export class ShockDartSimulation {
 
       smokeActive: false,
       smokeRadius: 0,
-      smokeMaxRadius: 158,
+      smokeMaxRadius: 175,
 
       oscBounce: 0.1,
       oscBounceDir: 1,
@@ -188,6 +192,15 @@ export class ShockDartSimulation {
       brimRagdoll: createRagdoll(),
       brimMuzzleFlash: 0,
 
+      coverX: WORLD_W + 90,
+      coverY: GROUND_Y,
+      coverAlive: true,
+      coverState: 'waiting',
+      coverRagdoll: createRagdoll(),
+      coverSpeech: '',
+
+      cutIn: null,
+
       defuseProgress: 0,
       spikePlanted: false,
       spikeDefused: false,
@@ -222,6 +235,11 @@ export class ShockDartSimulation {
     this.sprayTimer = 0;
     this.brimTauntTimer = 0;
     this.smokeWaitTimer = 0;
+    this.brimTauntCutInShown = false;
+  }
+
+  private triggerCutIn(type: CutInType, text: string, duration = 1.45) {
+    this.state.cutIn = { type, text, timer: 0, duration };
   }
 
   public pressMainButton() {
@@ -304,6 +322,7 @@ export class ShockDartSimulation {
       s.sovaRunning = true;
       s.sovaFacing = -1;
       s.sovaSpeech = '2発撃った!! ｽﾀｺﾗｻｯｻ〜!!';
+      this.triggerCutIn('sova_smug', '計算通り!! (ニチャァ)', 1.35);
       return;
     }
   }
@@ -326,7 +345,10 @@ export class ShockDartSimulation {
     arrow.bouncesInitial = bounces;
     arrow.x = s.sovaX + 20;
     arrow.y = GROUND_Y - 175;
-    arrow.vx = Math.cos(rad) * speed;
+    // Scale horizontal drift cleanly for a 540px vertical screen while preserving angled wall-bounce fun!
+    const deltaFromUp = angleDeg - 90;
+    const horizScale = Math.abs(deltaFromUp) <= 4 ? 0.14 : 0.45;
+    arrow.vx = Math.cos(rad) * speed * horizScale;
     arrow.vy = -Math.sin(rad) * speed;
     arrow.bouncesLeft = bounces;
     arrow.bouncesUsed = 0;
@@ -382,6 +404,8 @@ export class ShockDartSimulation {
     killerTeam: 'ally' | 'enemy',
     victim: string,
     victimTeam: 'ally' | 'enemy',
+    weapon: WeaponIconType = 'vandal',
+    isHeadshot = false,
     isTeamKill = false,
     isSelf = false
   ) {
@@ -391,6 +415,8 @@ export class ShockDartSimulation {
       killerTeam,
       victim,
       victimTeam,
+      weapon,
+      isHeadshot,
       isTeamKill,
       isSelf,
       time: this.state.elapsed,
@@ -436,6 +462,13 @@ export class ShockDartSimulation {
     if (s.comicFlash > 0) s.comicFlash = Math.max(0, s.comicFlash - clampedDt * 1.4);
     if (s.brimMuzzleFlash > 0) s.brimMuzzleFlash = Math.max(0, s.brimMuzzleFlash - clampedDt * 3.5);
 
+    if (s.cutIn) {
+      s.cutIn.timer += clampedDt;
+      if (s.cutIn.timer >= s.cutIn.duration) {
+        s.cutIn = null;
+      }
+    }
+
     // Update smoke bloom expansion
     if (s.smokeActive && s.smokeRadius < s.smokeMaxRadius) {
       s.smokeRadius = Math.min(s.smokeMaxRadius, s.smokeRadius + 420 * clampedDt);
@@ -480,6 +513,13 @@ export class ShockDartSimulation {
       },
       clampedDt
     );
+    this.updateRagdoll(
+      s.coverRagdoll,
+      (dx) => {
+        s.coverX = Math.max(-120, Math.min(WORLD_W + 200, s.coverX + dx));
+      },
+      clampedDt
+    );
 
     // 1. Planting Phase
     if (s.phase === 'planting') {
@@ -510,7 +550,7 @@ export class ShockDartSimulation {
       s.elapsed >= BRAWL_KILL_TIMELINE[this.brawlKillIndex].time
     ) {
       const k = BRAWL_KILL_TIMELINE[this.brawlKillIndex++];
-      this.pushKillFeed(k.killer, k.killerTeam, k.victim, k.victimTeam);
+      this.pushKillFeed(k.killer, k.killerTeam, k.victim, k.victimTeam, k.weapon, k.isHeadshot);
       if (k.victimTeam === 'ally') {
         s.allyAliveCount = Math.max(1, s.allyAliveCount - 1);
       } else {
@@ -626,7 +666,7 @@ export class ShockDartSimulation {
     if (s.brimAlive) {
       if (s.brimState === 'waiting' && readyForBrim) {
         s.brimState = 'running';
-        s.brimSpeech = 'ワシ1人か…モク炊いて解除したるわ!!';
+        s.brimSpeech = 'モク炊いて解除するぞ!! カバー頼む!!';
       }
 
       if (s.brimState === 'running') {
@@ -646,7 +686,8 @@ export class ShockDartSimulation {
           this.triggerRagdoll(s.sovaRagdoll, -1);
           this.spawnDustBurst(s.sovaX, GROUND_Y - 100, 12, '#ff4655');
           this.addFloatingText(s.sovaX, GROUND_Y - 250, 'ズドォォン!! 蜂の巣!!', '#ff4655', 28);
-          this.pushKillFeed('ブリムストーン', 'enemy', 'ソーヴァ', 'ally');
+          this.pushKillFeed('ブリムストーン', 'enemy', 'ソーヴァ', 'ally', 'phantom', true);
+          this.triggerCutIn('sova_shock', 'まだ狙ってたのにィィ!!', 1.6);
           s.phase = 'watch';
         } else if (s.brimX <= defuseSpotX) {
           s.brimX = defuseSpotX;
@@ -656,41 +697,58 @@ export class ShockDartSimulation {
           s.smokeRadius = 15;
           s.brimSpeech = 'スモーク投下!! (モワァァ)';
           this.addFloatingText(SPIKE_X, GROUND_Y - 220, 'モク投下!!', '#fb923c', 26);
+
+          // Surviving enemy teammate (Reyna) rushes in right after smoke drops to cover Brimstone!
+          if (s.coverState === 'waiting' && s.coverAlive) {
+            s.coverState = 'rushing';
+            s.coverX = WORLD_W + 65;
+            s.coverSpeech = 'ブリム任せろ!! カバーするわ!!';
+          }
         }
       } else if (s.brimState === 'smoking') {
         this.smokeWaitTimer -= clampedDt;
         if (this.smokeWaitTimer <= 0) {
           s.brimState = 'defusing';
           s.brimSpeech = '当たるかゴルァ!!';
-          this.sprayTimer = 0.2;
-          this.brimTauntTimer = 1.3;
+          this.sprayTimer = 0.25;
+          this.brimTauntTimer = 1.65;
         }
       } else if (s.brimState === 'defusing') {
         s.defuseProgress = Math.min(1, s.defuseProgress + clampedDt / DEFUSE_DURATION);
 
-        // Allies offscreen left wildly spraying bullets into the smoke & yelling "ゴルァ当たれゴルァ!!"
-        if (s.allyAlive) {
+        // Allies offscreen left wildly spraying bullets — deliberately MISSING Brimstone inside the smoke!
+        // (Half fly high above Brimstone's crouching head, half stop short before the smoke!)
+        if (s.allyAlive && s.coverState !== 'rushing') {
           this.sprayTimer -= clampedDt;
           if (this.sprayTimer <= 0) {
-            this.sprayTimer = 0.32 + Math.random() * 0.25;
-            const sy = 560 + Math.random() * 140;
-            const tx = SPIKE_X - 40 + Math.random() * 170;
-            const ty = 540 + Math.random() * 170;
-            this.spawnTracer(0, sy, tx, ty, '#fde047');
-            if (Math.random() < 0.48) {
+            this.sprayTimer = 0.34 + Math.random() * 0.24;
+            if (Math.random() < 0.52) {
+              // Whiffed HIGH over Brimstone's head!
+              const sy = 500 + Math.random() * 45;
+              this.spawnTracer(0, sy, 380 + Math.random() * 145, 445 + Math.random() * 65, '#fde047');
+            } else {
+              // Whiffed SHORT onto the ground in front of the smoke!
+              const sy = 615 + Math.random() * 65;
+              this.spawnTracer(0, sy, 110 + Math.random() * 88, 675 + Math.random() * 65, '#fde047');
+            }
+            if (Math.random() < 0.45) {
               const shout = ALLY_SPRAY_SHOUTS[Math.floor(Math.random() * ALLY_SPRAY_SHOUTS.length)];
-              this.spawnShout(shout, 'ally', 450 + Math.random() * 150);
+              this.spawnShout(shout, 'ally', 450 + Math.random() * 140);
             }
           }
         }
 
-        // Brimstone taunting from inside the smoke while defusing!
+        // Brimstone taunting from inside the semicircular smoke dome while defusing!
         this.brimTauntTimer -= clampedDt;
         if (this.brimTauntTimer <= 0) {
-          this.brimTauntTimer = 1.45;
+          this.brimTauntTimer = 1.55;
           const line = BRIM_DEFUSE_SHOUTS[Math.floor(Math.random() * BRIM_DEFUSE_SHOUTS.length)];
           s.brimSpeech = line;
-          this.spawnShout(line, 'enemy', 430 + Math.random() * 120);
+          this.spawnShout(line, 'enemy', 430 + Math.random() * 110);
+          if (!this.brimTauntCutInShown) {
+            this.brimTauntCutInShown = true;
+            this.triggerCutIn('brim_taunt', '当たるかゴルァ!! (ニヤッ)', 1.45);
+          }
         }
 
         if (s.defuseProgress >= 1) {
@@ -699,6 +757,28 @@ export class ShockDartSimulation {
           s.brimSpeech = '解除完了じゃゴルァ!! 屈伸シュッシュッ!!';
           this.addFloatingText(SPIKE_X, GROUND_Y - 260, '解除されたァァ!!', '#ff4655', 30);
         }
+      }
+    }
+
+    // 4b. Surviving Enemy Cover (Reyna) rushes in after smoke -> gets sprayed down by Allies -> 3v1!
+    if (s.coverState === 'rushing' && s.coverAlive) {
+      s.coverX -= 275 * clampedDt;
+      if (s.coverX <= SPIKE_X + 185) {
+        s.coverAlive = false;
+        s.coverState = 'dead';
+        s.enemyAliveCount = Math.max(s.brimAlive ? 1 : 0, s.enemyAliveCount - 1);
+        s.coverSpeech = 'ギャァァ!! カバー失敗!!';
+        s.screenShake = Math.max(s.screenShake, 10);
+        this.triggerRagdoll(s.coverRagdoll, 1);
+        this.spawnDustBurst(s.coverX, GROUND_Y - 110, 10, '#d946ef');
+        // High burst of ally bullets hitting Reyna (NOT Brimstone!)
+        this.spawnTracer(0, 560, s.coverX, GROUND_Y - 145, '#fde047');
+        this.spawnTracer(0, 585, s.coverX + 8, GROUND_Y - 120, '#fde047');
+        this.spawnTracer(0, 540, s.coverX - 6, GROUND_Y - 165, '#38bdf8');
+        this.addFloatingText(s.coverX, GROUND_Y - 245, 'カバー即死!!', '#e879f9', 26);
+        this.pushKillFeed('セージ', 'ally', 'レイナ', 'enemy', 'vandal', true);
+        this.spawnShout('ゴルァ当たれゴルァ!! カバー潰したぞ!!', 'ally', 480);
+        this.triggerCutIn('ally_rage', 'ゴルァ当たれゴルァ!!', 1.4);
       }
     }
 
@@ -752,7 +832,7 @@ export class ShockDartSimulation {
       if (arrow.trail.length > 320) arrow.trail.shift();
     }
 
-    if (arrow.x < -1600 || arrow.x > WORLD_W + 400 || arrow.y < -3500) {
+    if (arrow.x < -1600 || arrow.x > WORLD_W + 1600 || arrow.y < -5500) {
       arrow.active = false;
       arrow.exploded = true;
       arrow.explodeX = Math.max(0, Math.min(WORLD_W, arrow.x));
@@ -762,15 +842,44 @@ export class ShockDartSimulation {
       return;
     }
 
-    // Right sandstone wall bounce
-    if (arrow.x >= RIGHT_WALL_X && arrow.y >= 220 && arrow.y < GROUND_Y) {
+    // High offscreen RIGHT bounce wall (prevents arrows from flying off into space!)
+    if (arrow.x >= RIGHT_WALL_X && arrow.y >= WALL_TOP_Y && arrow.y < GROUND_Y) {
       arrow.x = RIGHT_WALL_X - 2;
       if (arrow.bouncesLeft > 0) {
         arrow.bouncesLeft -= 1;
         arrow.bouncesUsed += 1;
         arrow.vx = -Math.abs(arrow.vx) * 0.86;
-        arrow.vy *= 0.92;
-        this.addFloatingText(RIGHT_WALL_X - 36, arrow.y - 16, 'カキィン!!', '#fde047', 24);
+        arrow.vy *= 0.94;
+        this.addFloatingText(
+          WORLD_W - 64,
+          Math.max(130, Math.min(GROUND_Y - 40, arrow.y)),
+          'カキィン!! (右壁)',
+          '#fde047',
+          22
+        );
+      } else {
+        this.explodeArrow(arrow);
+      }
+      return;
+    }
+
+    // High offscreen LEFT bounce wall (prevents arrows from flying off into space!)
+    if (arrow.x <= LEFT_WALL_X && arrow.y >= WALL_TOP_Y && arrow.y < GROUND_Y) {
+      arrow.x = LEFT_WALL_X + 2;
+      if (arrow.bouncesLeft > 0) {
+        arrow.bouncesLeft -= 1;
+        arrow.bouncesUsed += 1;
+        arrow.vx = Math.abs(arrow.vx) * 0.86;
+        arrow.vy *= 0.94;
+        this.addFloatingText(
+          64,
+          Math.max(130, Math.min(GROUND_Y - 40, arrow.y)),
+          'カキィン!! (左壁)',
+          '#fde047',
+          22
+        );
+      } else if (arrow.y >= 380) {
+        this.explodeOnOffscreenAlly(arrow);
       } else {
         this.explodeArrow(arrow);
       }
@@ -816,7 +925,8 @@ export class ShockDartSimulation {
       s.allyAlive = false;
       s.allyAliveCount = Math.max(0, s.allyAliveCount - 1);
       s.allySpeech = 'ギャアアア!! 俺は敵じゃねえぞゴルァ!!';
-      this.pushKillFeed('ソーヴァ', 'ally', '味方セージ', 'ally', true, false);
+      this.pushKillFeed('ソーヴァ', 'ally', 'セージ', 'ally', 'shock', false, true, false);
+      this.triggerCutIn('ally_tk', 'なんで俺やねんゴルァ!!', 1.6);
     }
   }
 
@@ -863,7 +973,8 @@ export class ShockDartSimulation {
           s.brimSpeech = 'ぐわぁぁ!! モク焚いたのにィィ!!';
           this.triggerRagdoll(s.brimRagdoll, 1);
           this.spawnDustBurst(s.brimX, GROUND_Y - 80, 14, '#334155');
-          this.pushKillFeed('ソーヴァ', 'ally', 'ブリムストーン', 'enemy');
+          this.pushKillFeed('ソーヴァ', 'ally', 'ブリムストーン', 'enemy', 'shock', false);
+          this.triggerCutIn('brim_fried', 'ワシのヒゲがァァ!!', 1.6);
         } else {
           s.brimSpeech = '痛ぇなゴルァ!! だがまだ耐えるわい!!';
         }
@@ -890,7 +1001,8 @@ export class ShockDartSimulation {
           s.sovaSpeech = 'あっ…自分の矢が降ってきたァァ!!';
           this.triggerRagdoll(s.sovaRagdoll, -1);
           this.spawnDustBurst(s.sovaX, GROUND_Y - 80, 14, '#334155');
-          this.pushKillFeed('ソーヴァ', 'ally', 'ソーヴァ(自爆)', 'ally', false, true);
+          this.pushKillFeed('ソーヴァ', 'ally', 'ソーヴァ', 'ally', 'shock', false, false, true);
+          this.triggerCutIn('sova_shock', '自分の矢ァァ!! ギャアア!!', 1.6);
         } else {
           s.sovaSpeech = 'あちっ!! 自分の矢かすった!!';
         }
@@ -905,7 +1017,8 @@ export class ShockDartSimulation {
       s.allyAlive = false;
       s.allyAliveCount = Math.max(0, s.allyAliveCount - 1);
       s.allySpeech = 'ギャアアア!! 俺は敵じゃねえぞゴルァ!!';
-      this.pushKillFeed('ソーヴァ', 'ally', '味方セージ', 'ally', true, false);
+      this.pushKillFeed('ソーヴァ', 'ally', 'セージ', 'ally', 'shock', false, true, false);
+      this.triggerCutIn('ally_tk', 'なんで俺やねんゴルァ!!', 1.6);
     }
 
     if (arrow.hitTarget === 'none') {

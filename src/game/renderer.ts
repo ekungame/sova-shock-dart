@@ -1,8 +1,14 @@
+import {
+  drawEnemyCoverReyna,
+  drawFaithfulBrimstone,
+  drawFaithfulSova,
+  drawFunnyCutIn,
+  drawWeaponSilhouette,
+} from './artwork';
 import { GameAssets } from './assets';
 import { meterToBounce, meterToChargeTier } from './simulation';
 import {
   GROUND_Y,
-  RIGHT_WALL_X,
   SHOCK_BLAST_RADIUS,
   SPIKE_X,
   WORLD_H,
@@ -44,10 +50,11 @@ export class TacticalRenderer {
     }
 
     // 4. BIG Close-up Characters (Only Sova on screen at start!)
-    this.drawSova(ctx, state, assets);
-    this.drawBrimstone(ctx, state, assets);
+    this.drawSova(ctx, state);
+    this.drawEnemyCover(ctx, state);
+    this.drawBrimstone(ctx, state);
 
-    // 4b. Brimstone's Translucent Smoke Dome over the Spike (you can see Brimstone defusing inside!)
+    // 4b. Brimstone's Translucent Semicircular Dome Smoke over the Spike!
     if (state.smokeActive && state.smokeRadius > 1) {
       this.drawBrimSmoke(ctx, state);
     }
@@ -80,11 +87,16 @@ export class TacticalRenderer {
     // 8. Comic Onomatopoeia
     this.drawFloatingTexts(ctx, state);
 
-    // 9. Speed lines & Top Compact HUD / Kill Feed
+    // 9. Speed lines, Top Compact HUD / Kill Feed, and Funny-Face Cut-In Banner!
     if (state.comicFlash > 0.02) {
       this.drawComicSpeedLines(ctx, state.comicFlash);
     }
     this.drawHudOverlays(ctx, state);
+
+    if (state.cutIn) {
+      const p = Math.min(1, state.cutIn.timer / state.cutIn.duration);
+      drawFunnyCutIn(ctx, WORLD_W, WORLD_H, state.cutIn.type, state.cutIn.text, p);
+    }
 
     ctx.restore();
   }
@@ -134,21 +146,6 @@ export class TacticalRenderer {
       ctx.fillStyle = blendGrad;
       ctx.fillRect(0, destY - 10, WORLD_W, 135);
     }
-
-    // Subtle right-edge bounce wall visual cue matching the stone wall
-    ctx.save();
-    const wallGrad = ctx.createLinearGradient(RIGHT_WALL_X, 0, WORLD_W, 0);
-    wallGrad.addColorStop(0, 'rgba(196, 142, 98, 0.92)');
-    wallGrad.addColorStop(1, 'rgba(130, 86, 56, 0.98)');
-    ctx.fillStyle = wallGrad;
-    ctx.fillRect(RIGHT_WALL_X, 240, WORLD_W - RIGHT_WALL_X, GROUND_Y - 240);
-    ctx.strokeStyle = '#5c3a21';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(RIGHT_WALL_X, 240);
-    ctx.lineTo(RIGHT_WALL_X, GROUND_Y);
-    ctx.stroke();
-    ctx.restore();
 
     // Clean stone floor + dark stylish bottom pedestal area behind the Stop button
     const floorGrad = ctx.createLinearGradient(0, GROUND_Y, 0, WORLD_H);
@@ -573,9 +570,9 @@ export class TacticalRenderer {
     ctx.restore();
   }
 
-  private drawSpriteCharacter(
+  private drawVectorCharacter(
     ctx: CanvasRenderingContext2D,
-    sprite: HTMLCanvasElement | null,
+    drawFn: (ctx: CanvasRenderingContext2D) => void,
     x: number,
     y: number,
     targetH: number,
@@ -597,7 +594,7 @@ export class TacticalRenderer {
     // Soft grounded shadow
     ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(0, 2, alive ? 64 : 76, 13, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 2, alive ? 58 : 70, 12, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.save();
@@ -611,20 +608,14 @@ export class TacticalRenderer {
       ctx.scale(flipX ? -1 : 1, squishScaleY);
     }
 
-    if (sprite) {
-      const w = (sprite.width / sprite.height) * targetH;
-      ctx.drawImage(sprite, -w / 2, -targetH + 8, w, targetH);
-    } else {
-      ctx.fillStyle = accentColor;
-      ctx.fillRect(-35, -targetH, 70, targetH);
-    }
+    drawFn(ctx);
     ctx.restore();
 
     const drawHeightNow = alive ? targetH * squishScaleY + hopY : 86 - Math.min(0, ragdoll.offsetY);
 
     if (!hideHud) {
       const barW = 112;
-      const barY = -drawHeightNow - 22;
+      const barY = -drawHeightNow - 18;
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.beginPath();
       ctx.roundRect(-barW / 2 - 6, barY - 16, barW + 12, 30, 8);
@@ -643,18 +634,32 @@ export class TacticalRenderer {
     ctx.restore();
 
     if (speech) {
-      const bubbleY = hideHud ? y - drawHeightNow - 16 : y - drawHeightNow - 52;
+      const bubbleY = hideHud ? y - drawHeightNow - 14 : y - drawHeightNow - 48;
       this.drawSpeechBubble(ctx, x, bubbleY, speech, accentColor);
     }
   }
 
-  private drawSova(ctx: CanvasRenderingContext2D, state: SimState, assets: GameAssets) {
+  private drawSova(ctx: CanvasRenderingContext2D, state: SimState) {
     if (state.sovaX < -150) return;
 
     const isCrouching = state.phase === 'planting' || state.phase === 'ready';
-    const sprite = isCrouching && assets.sovaPlant ? assets.sovaPlant : assets.sova;
+    const mode: 'plant' | 'bow' | 'run' = isCrouching
+      ? 'plant'
+      : state.sovaRunning
+      ? 'run'
+      : 'bow';
+    const aimDeg =
+      state.phase === 'aim1' || state.phase === 'aim2'
+        ? state.oscAngleDeg
+        : state.phase === 'charge1'
+        ? state.lockedAngle1
+        : state.phase === 'charge2'
+        ? state.lockedAngle2
+        : 78;
+
     const jitterX = state.phase === 'planting' ? Math.sin(performance.now() * 0.06) * 3 : 0;
-    const runHop = state.sovaRunning ? Math.abs(Math.sin(performance.now() * 0.026)) * 22 : 0;
+    const runHop = state.sovaRunning ? Math.abs(Math.sin(performance.now() * 0.026)) * 18 : 0;
+    const t = performance.now() * 0.001;
 
     const showSpeech =
       state.phase === 'planting' ||
@@ -662,12 +667,12 @@ export class TacticalRenderer {
       state.phase === 'watch' ||
       state.phase === 'result';
 
-    this.drawSpriteCharacter(
+    this.drawVectorCharacter(
       ctx,
-      sprite,
+      (c) => drawFaithfulSova(c, mode, aimDeg, t),
       state.sovaX + jitterX,
       state.sovaY,
-      isCrouching ? 215 : 265,
+      isCrouching ? 200 : 255,
       state.sovaFacing === -1,
       state.sovaAlive,
       state.sovaRagdoll,
@@ -682,7 +687,33 @@ export class TacticalRenderer {
     );
   }
 
-  private drawBrimstone(ctx: CanvasRenderingContext2D, state: SimState, assets: GameAssets) {
+  private drawEnemyCover(ctx: CanvasRenderingContext2D, state: SimState) {
+    if (state.coverState === 'waiting') return;
+    if (state.coverX > WORLD_W + 170) return;
+
+    const t = performance.now() * 0.001;
+    const runHop = state.coverAlive ? Math.abs(Math.sin(t * 20)) * 14 : 0;
+
+    this.drawVectorCharacter(
+      ctx,
+      (c) => drawEnemyCoverReyna(c, t),
+      state.coverX,
+      state.coverY,
+      235,
+      false,
+      state.coverAlive,
+      state.coverRagdoll,
+      runHop,
+      1.0,
+      'レイナ',
+      state.coverAlive ? 100 : 0,
+      100,
+      '#e879f9',
+      state.coverSpeech
+    );
+  }
+
+  private drawBrimstone(ctx: CanvasRenderingContext2D, state: SimState) {
     if (state.brimState === 'waiting') return;
 
     const isTeabag = state.brimState === 'celebrating' && state.brimAlive;
@@ -690,17 +721,25 @@ export class TacticalRenderer {
     const squishY = isTeabag
       ? 0.72 + Math.abs(Math.sin(performance.now() * 0.024)) * 0.28
       : isDefusing
-      ? 0.84
+      ? 0.78
       : 1.0;
     const runHop =
-      state.brimState === 'running' ? Math.abs(Math.sin(performance.now() * 0.022)) * 18 : 0;
+      state.brimState === 'running' ? Math.abs(Math.sin(performance.now() * 0.022)) * 16 : 0;
+    const mode: 'run' | 'defuse' | 'shoot' | 'teabag' = isTeabag
+      ? 'teabag'
+      : isDefusing
+      ? 'defuse'
+      : state.brimState === 'shooting_sova'
+      ? 'shoot'
+      : 'run';
+    const t = performance.now() * 0.001;
 
-    this.drawSpriteCharacter(
+    this.drawVectorCharacter(
       ctx,
-      assets.brimstone,
+      (c) => drawFaithfulBrimstone(c, mode, t),
       state.brimX,
       state.brimY,
-      255,
+      245,
       false,
       state.brimAlive,
       state.brimRagdoll,
@@ -871,39 +910,64 @@ export class TacticalRenderer {
 
   private drawBrimSmoke(ctx: CanvasRenderingContext2D, state: SimState) {
     const cx = SPIKE_X + 26;
-    const cy = GROUND_Y - 96;
+    const baseY = GROUND_Y;
     const r = state.smokeRadius;
-    const t = performance.now() * 0.002;
+    const t = performance.now() * 0.0025;
 
     ctx.save();
-    // Translucent orange-amber Brimstone smoke dome so Brimstone inside stays clearly visible!
-    const grad = ctx.createRadialGradient(cx, cy - 16, r * 0.15, cx, cy, r);
-    grad.addColorStop(0, 'rgba(255, 168, 76, 0.26)');
-    grad.addColorStop(0.7, 'rgba(217, 108, 44, 0.42)');
+    // True SEMICIRCULAR DOME resting flat on GROUND_Y (translucent so Brimstone inside stays visible!)
+    const grad = ctx.createRadialGradient(cx, baseY - r * 0.35, r * 0.12, cx, baseY, r);
+    grad.addColorStop(0, 'rgba(255, 178, 92, 0.22)');
+    grad.addColorStop(0.72, 'rgba(224, 114, 42, 0.38)');
     grad.addColorStop(1, 'rgba(124, 45, 18, 0.56)');
+
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.arc(cx, baseY, r, Math.PI, 0, false);
+    ctx.closePath();
     ctx.fill();
 
-    // Soft swirling smoky puffs around rim
-    ctx.strokeStyle = 'rgba(255, 200, 130, 0.65)';
-    ctx.lineWidth = 4;
-    ctx.setLineDash([14, 8]);
+    // Inner subtle smoky dome cloud wisps clipped to the semicircle
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(cx, cy, r - 3, t, t + Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.arc(cx, baseY, r, Math.PI, 0, false);
+    ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255, 224, 178, 0.16)';
+    for (let i = 0; i < 5; i++) {
+      const a = Math.PI + ((i + 0.5) / 5) * Math.PI;
+      const wx = cx + Math.cos(a) * (r * 0.62) + Math.sin(t + i) * 8;
+      const wy = baseY + Math.sin(a) * (r * 0.62);
+      ctx.beginPath();
+      ctx.arc(wx, wy, r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
 
-    // Small tag on top of smoke dome
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    // Crisp glowing semicircular dome rim
+    ctx.strokeStyle = 'rgba(255, 198, 128, 0.78)';
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(cx - 56, cy - r - 12, 112, 24, 999);
+    ctx.arc(cx, baseY, r - 2, Math.PI, 0, false);
+    ctx.stroke();
+
+    // Ground base seal line of the dome
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.72)';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - r, baseY);
+    ctx.lineTo(cx + r, baseY);
+    ctx.stroke();
+
+    // Small tag above dome apex
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.76)';
+    ctx.beginPath();
+    ctx.roundRect(cx - 64, baseY - r - 28, 128, 22, 999);
     ctx.fill();
     ctx.fillStyle = '#fdba74';
-    ctx.font = '900 12px "Noto Sans JP", sans-serif';
+    ctx.font = '900 11.5px "Noto Sans JP", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('ブリムモク (透過)', cx, cy - r + 4);
+    ctx.fillText('スカイスモーク (透過)', cx, baseY - r - 13);
     ctx.restore();
   }
 
@@ -1020,31 +1084,73 @@ export class TacticalRenderer {
       ctx.fillText(`← 味方: ${state.allySpeech}`, 24, 563);
     }
 
-    // Top-right VALORANT Kill Feed (Blue & Red color coded!)
-    state.killFeed.slice(0, 4).forEach((kf, idx) => {
-      const y = 108 + idx * 32;
-      const w = 236;
+    // Top-right Authentic VALORANT 2-Tone Split Kill Feed (weapon silhouettes + headshot icons!)
+    state.killFeed.slice(0, 5).forEach((kf, idx) => {
+      const h = 25;
+      const y = 108 + idx * 30;
+      const w = 266;
       const x = WORLD_W - w - 10;
-      ctx.fillStyle = kf.isTeamKill || kf.isSelf ? 'rgba(202, 138, 4, 0.92)' : 'rgba(15, 23, 42, 0.88)';
+      const midX = x + w * 0.5;
+
+      const leftBg =
+        kf.isTeamKill || kf.isSelf
+          ? 'rgba(180, 83, 9, 0.92)'
+          : kf.killerTeam === 'ally'
+          ? 'rgba(14, 116, 144, 0.9)'
+          : 'rgba(190, 18, 60, 0.9)';
+      const rightBg =
+        kf.isTeamKill || kf.isSelf
+          ? 'rgba(217, 119, 6, 0.92)'
+          : kf.victimTeam === 'ally'
+          ? 'rgba(14, 116, 144, 0.88)'
+          : 'rgba(190, 18, 60, 0.88)';
+
+      ctx.save();
+      // Left trapezoid (killer side)
+      ctx.fillStyle = leftBg;
       ctx.beginPath();
-      ctx.roundRect(x, y, w, 26, 6);
+      ctx.moveTo(x, y);
+      ctx.lineTo(midX + 8, y);
+      ctx.lineTo(midX - 6, y + h);
+      ctx.lineTo(x, y + h);
+      ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = kf.killerTeam === 'ally' ? '#38bdf8' : '#ff4655';
-      ctx.lineWidth = 2;
-      ctx.stroke();
 
+      // Right trapezoid (victim side)
+      ctx.fillStyle = rightBg;
+      ctx.beginPath();
+      ctx.moveTo(midX + 8, y);
+      ctx.lineTo(x + w, y);
+      ctx.lineTo(x + w, y + h);
+      ctx.lineTo(midX - 6, y + h);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bright VALORANT outer accent bars
+      ctx.fillStyle = kf.killerTeam === 'ally' ? '#5eead4' : '#fda4af';
+      ctx.fillRect(x, y, 3.5, h);
+      ctx.fillStyle = kf.victimTeam === 'ally' ? '#5eead4' : '#fda4af';
+      ctx.fillRect(x + w - 3.5, y, 3.5, h);
+
+      // Subtle border
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.75)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, w, h);
+
+      // Killer name (right-aligned left of weapon)
       ctx.font = '900 11.5px "Noto Sans JP", sans-serif';
+      ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'right';
-      ctx.fillStyle = kf.killerTeam === 'ally' ? '#7dd3fc' : '#fca5a5';
-      ctx.fillText(kf.killer, x + w / 2 - 12, y + 17);
+      ctx.fillText(kf.killer, midX - 24, y + 17, 94);
 
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#fde047';
-      ctx.fillText('⚡', x + w / 2, y + 17);
+      // Weapon silhouette + optional Headshot reticle in center!
+      drawWeaponSilhouette(ctx, kf.weapon, midX - (kf.isHeadshot ? 5 : 0), y + h / 2, kf.isHeadshot);
 
+      // Victim name (left-aligned right of weapon)
       ctx.textAlign = 'left';
-      ctx.fillStyle = kf.victimTeam === 'ally' ? '#7dd3fc' : '#fca5a5';
-      ctx.fillText(kf.victim, x + w / 2 + 12, y + 17);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(kf.victim, midX + 26, y + 17, 96);
+      ctx.restore();
     });
 
     ctx.restore();

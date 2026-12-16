@@ -1,3 +1,5 @@
+import { CutInType, WeaponIconType } from './artwork';
+
 export type BounceCount = 0 | 1 | 2;
 export type ChargeTier = 1 | 2 | 3;
 
@@ -44,9 +46,18 @@ export interface KillFeedEntry {
   killerTeam: 'ally' | 'enemy';
   victim: string;
   victimTeam: 'ally' | 'enemy';
+  weapon: WeaponIconType;
+  isHeadshot: boolean;
   isTeamKill: boolean;
   isSelf: boolean;
   time: number;
+}
+
+export interface CutInState {
+  type: CutInType;
+  text: string;
+  timer: number;
+  duration: number;
 }
 
 export interface ShoutEntry {
@@ -167,6 +178,17 @@ export interface SimState {
   brimState: 'waiting' | 'running' | 'smoking' | 'shooting_sova' | 'defusing' | 'dead' | 'celebrating';
   brimRagdoll: RagdollState;
   brimMuzzleFlash: number;
+
+  // Surviving enemy cover agent (Reyna) who rushes in after smoke drops and gets sprayed down!
+  coverX: number;
+  coverY: number;
+  coverAlive: boolean;
+  coverState: 'waiting' | 'rushing' | 'dead';
+  coverRagdoll: RagdollState;
+  coverSpeech: string;
+
+  // Funny-face comic cut-in banner!
+  cutIn: CutInState | null;
 
   defuseProgress: number;
   spikePlanted: boolean;

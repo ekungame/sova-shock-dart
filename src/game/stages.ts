@@ -1,3 +1,4 @@
+import { WeaponIconType } from './artwork';
 import { ChargeTier, OutcomeId, OutcomeRecord } from './types';
 
 // Vertical 9:16 Smartphone Fullscreen World
@@ -5,7 +6,10 @@ export const WORLD_W = 540;
 export const WORLD_H = 960;
 export const GROUND_Y = 748;
 export const SPIKE_X = 270;
-export const RIGHT_WALL_X = 508;
+// High offscreen bounce walls on BOTH edges so arrows bounce back instead of flying into space!
+export const LEFT_WALL_X = -95;
+export const RIGHT_WALL_X = WORLD_W + 95;
+export const WALL_TOP_Y = -2600;
 export const GRAVITY = 500;
 export const GROUND_BOUNCE_RESTITUTION = 0.72;
 
@@ -19,9 +23,9 @@ export const CHARGE_TIER_SPEEDS: Record<ChargeTier, number> = {
   3: 1200,
 };
 
-export const BRIM_ENTER_TIME = 11.2;    // After 5v5 brawl ends in 3v1!
+export const BRIM_ENTER_TIME = 9.8;     // After 5v5 brawl reaches 3v2! Arrives ~11.15s, defuses ~11.55s..18.05s!
 export const BRIM_MAX_WAIT_TIME = 24.0; // Very generous wait limit while aiming!
-export const DEFUSE_DURATION = 6.2;     // Brim defuses from ~t=12.4s to ~18.6s!
+export const DEFUSE_DURATION = 6.5;     // Brim defuses from ~t=11.55s to ~18.05s!
 
 export const SHOCK_BLAST_RADIUS = 132;
 export const SHOCK_MAX_DAMAGE = 90;
@@ -69,16 +73,20 @@ export interface BrawlKillScript {
   killerTeam: 'ally' | 'enemy';
   victim: string;
   victimTeam: 'ally' | 'enemy';
+  weapon: WeaponIconType;
+  isHeadshot: boolean;
 }
 
-// 5v5 -> 3v1 (Only Brimstone left on enemy team, 3 allies left including Sova!)
+// Authentic 5v5 rosters:
+// Allies (Blue): ソーヴァ, ジェット, セージ, フェニックス, キルジョイ
+// Enemies (Red): ブリムストーン, レイナ, オーメン, サイファー, ヴァイパー
+// Offscreen brawl brings it to 3v2 (Brimstone + Reyna left); Reyna then rushes in to cover smoke & dies live on screen -> 3v1!
 export const BRAWL_KILL_TIMELINE: BrawlKillScript[] = [
-  { time: 1.8, killer: 'ジェット', killerTeam: 'ally', victim: 'レイナ', victimTeam: 'enemy' },
-  { time: 3.5, killer: 'ブリムストーン', killerTeam: 'enemy', victim: 'フェニックス', victimTeam: 'ally' },
-  { time: 5.3, killer: 'セージ', killerTeam: 'ally', victim: 'オーメン', victimTeam: 'enemy' },
-  { time: 7.1, killer: 'サイファー', killerTeam: 'enemy', victim: 'キルジョイ', victimTeam: 'ally' },
-  { time: 8.9, killer: 'ジェット', killerTeam: 'ally', victim: 'サイファー', victimTeam: 'enemy' },
-  { time: 10.6, killer: 'セージ', killerTeam: 'ally', victim: 'Enemyジェット', victimTeam: 'enemy' },
+  { time: 1.6, killer: 'ジェット', killerTeam: 'ally', victim: 'ヴァイパー', victimTeam: 'enemy', weapon: 'vandal', isHeadshot: true },
+  { time: 3.2, killer: 'ブリムストーン', killerTeam: 'enemy', victim: 'フェニックス', victimTeam: 'ally', weapon: 'phantom', isHeadshot: false },
+  { time: 4.9, killer: 'セージ', killerTeam: 'ally', victim: 'オーメン', victimTeam: 'enemy', weapon: 'phantom', isHeadshot: true },
+  { time: 6.6, killer: 'レイナ', killerTeam: 'enemy', victim: 'キルジョイ', victimTeam: 'ally', weapon: 'operator', isHeadshot: false },
+  { time: 8.4, killer: 'ジェット', killerTeam: 'ally', victim: 'サイファー', victimTeam: 'enemy', weapon: 'vandal', isHeadshot: true },
 ];
 
 export const OUTCOMES: Record<OutcomeId, OutcomeRecord> = {

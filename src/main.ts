@@ -2,10 +2,9 @@ import './style.css';
 import { GameAssets, loadGameAssets } from './game/assets';
 import { TacticalRenderer } from './game/renderer';
 import { ShockDartSimulation } from './game/simulation';
-import { ALL_OUTCOME_IDS, OUTCOMES } from './game/stages';
+import { OUTCOMES } from './game/stages';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
-const outcomeCountEl = document.getElementById('outcome-count')!;
 
 const btnMain = document.getElementById('btn-main')!;
 const mainBtnLabel = document.getElementById('main-btn-label')!;
@@ -20,14 +19,6 @@ const resultSub = document.getElementById('result-sub')!;
 const shotReportGrid = document.getElementById('shot-report-grid')!;
 const resultChat = document.getElementById('result-chat')!;
 const btnRetry = document.getElementById('btn-retry')!;
-const btnOpenOutcomesFromResult = document.getElementById('btn-open-outcomes-from-result')!;
-
-// Outcomes modal
-const outcomesModal = document.getElementById('outcomes-modal')!;
-const outcomesMeta = document.getElementById('outcomes-meta')!;
-const outcomesGrid = document.getElementById('outcomes-grid')!;
-const btnOutcomes = document.getElementById('btn-outcomes')!;
-const btnCloseOutcomes = document.getElementById('btn-close-outcomes')!;
 
 const sim = new ShockDartSimulation();
 const renderer = new TacticalRenderer(canvas);
@@ -48,8 +39,6 @@ loadGameAssets().then((loaded) => {
 
 function syncUI() {
   const s = sim.state;
-
-  outcomeCountEl.textContent = `${s.discoveredOutcomes.length}/${ALL_OUTCOME_IDS.length}`;
 
   btnMain.className = `stop-btn state-${s.phase}`;
   switch (s.phase) {
@@ -145,27 +134,8 @@ function showResultModal() {
   syncUI();
 }
 
-function renderOutcomesModal() {
-  const s = sim.state;
-  const discovered = new Set(s.discoveredOutcomes);
-  outcomesMeta.textContent = `発見: ${discovered.size} / ${ALL_OUTCOME_IDS.length} ・ 勝利数: ${s.wins} ・ 挑戦: ${s.attempts}`;
-  outcomesGrid.innerHTML = '';
-
-  for (const id of ALL_OUTCOME_IDS) {
-    const rec = OUTCOMES[id];
-    const unlocked = discovered.has(id);
-    const card = document.createElement('div');
-    card.className = `outcome-item ${unlocked ? '' : 'locked'} ${rec.isVictory ? 'victory' : ''}`;
-    card.innerHTML = `
-      <div class="outcome-item-title">${unlocked ? rec.title : '??? (未発見のオチ)'}</div>
-      <div class="outcome-item-desc">${unlocked ? rec.subtitle : 'いろんなタイミングやバウンスを試してみよう'}</div>
-    `;
-    outcomesGrid.appendChild(card);
-  }
-}
-
 function handleMainTrigger() {
-  if (!resultModal.classList.contains('hidden') || !outcomesModal.classList.contains('hidden')) {
+  if (!resultModal.classList.contains('hidden')) {
     return;
   }
   if (sim.state.phase === 'watch') {
@@ -192,20 +162,6 @@ btnRetry.addEventListener('click', () => {
   sim.resetToPlant();
   shownResultForRun = false;
   syncUI();
-});
-
-btnOutcomes.addEventListener('click', () => {
-  renderOutcomesModal();
-  outcomesModal.classList.remove('hidden');
-});
-
-btnOpenOutcomesFromResult.addEventListener('click', () => {
-  renderOutcomesModal();
-  outcomesModal.classList.remove('hidden');
-});
-
-btnCloseOutcomes.addEventListener('click', () => {
-  outcomesModal.classList.add('hidden');
 });
 
 // --- Main Loop ---
