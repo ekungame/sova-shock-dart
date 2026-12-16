@@ -1,6 +1,7 @@
 export interface GameAssets {
   bgSite: HTMLImageElement | null;
   sova: HTMLCanvasElement | null;
+  sovaPlant: HTMLCanvasElement | null;
   enemy: HTMLCanvasElement | null;
   ally: HTMLCanvasElement | null;
   spike: HTMLCanvasElement | null;
@@ -128,6 +129,7 @@ export async function loadGameAssets(): Promise<GameAssets> {
   const assets: GameAssets = {
     bgSite: null,
     sova: null,
+    sovaPlant: null,
     enemy: null,
     ally: null,
     spike: null,
@@ -138,6 +140,7 @@ export async function loadGameAssets(): Promise<GameAssets> {
   const results = await Promise.allSettled([
     loadImage('./assets/bg_site.jpg'),
     loadImage('./assets/char_sova.jpg'),
+    loadImage('./assets/char_sova_plant.jpg'),
     loadImage('./assets/char_enemy.jpg'),
     loadImage('./assets/char_ally.jpg'),
     loadImage('./assets/obj_spike.jpg'),
@@ -145,9 +148,10 @@ export async function loadGameAssets(): Promise<GameAssets> {
 
   if (results[0].status === 'fulfilled') assets.bgSite = results[0].value;
   if (results[1].status === 'fulfilled') assets.sova = stripExteriorWhite(results[1].value, 420);
-  if (results[2].status === 'fulfilled') assets.enemy = stripExteriorWhite(results[2].value, 420);
-  if (results[3].status === 'fulfilled') assets.ally = stripExteriorWhite(results[3].value, 420);
-  if (results[4].status === 'fulfilled') assets.spike = stripExteriorWhite(results[4].value, 280);
+  if (results[2].status === 'fulfilled') assets.sovaPlant = stripExteriorWhite(results[2].value, 420);
+  if (results[3].status === 'fulfilled') assets.enemy = stripExteriorWhite(results[3].value, 420);
+  if (results[4].status === 'fulfilled') assets.ally = stripExteriorWhite(results[4].value, 420);
+  if (results[5].status === 'fulfilled') assets.spike = stripExteriorWhite(results[5].value, 280);
 
   assets.loaded = true;
   return assets;

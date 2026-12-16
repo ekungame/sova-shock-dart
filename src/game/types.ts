@@ -24,13 +24,13 @@ export interface StageConfig {
   name: string;
   subtitle: string;
   difficulty: string;
-  windAccelX: number; // px/s^2 (positive = blows right, negative = blows left)
+  windAccelX: number;
   spikeX: number;
   allyX: number;
   retreatX: number;
   enemySpawnX: number;
-  enemyArriveDelay: number; // seconds after fire start when enemy begins running
-  defuseDuration: number;   // seconds enemy takes to defuse once at spike
+  enemyArriveDelay: number;
+  defuseDuration: number;
   obstacles: RectObstacle[];
   skyTint: string;
   tip: string;
@@ -87,7 +87,27 @@ export interface OutcomeRecord {
   chatLines: Array<{ sender: string; team: 'ally' | 'enemy' | 'system'; text: string }>;
 }
 
-export type SimPhase = 'setup' | 'playing' | 'result';
+export type SimPhase = 'planting' | 'setup' | 'playing' | 'result';
+
+export interface DustPuff {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+export interface RagdollState {
+  active: boolean;
+  vx: number;
+  vy: number;
+  rot: number;
+  vrot: number;
+  offsetY: number;
+}
 
 export interface SimState {
   phase: SimPhase;
@@ -95,8 +115,15 @@ export interface SimState {
   selectedShot: 1 | 2;
   shot1: ShotConfig;
   shot2: ShotConfig;
-  shot2Delay: number; // 0.4 .. 2.0 sec
+  shot2Delay: number;
   showLastGhost: boolean;
+
+  // Planting phase
+  plantProgress: number; // 0..1
+  plantBannerTimer: number; // brief "設置完了!!" comic cut-in
+  sovaSpeech: string;
+  allySpeech: string;
+  enemySpeech: string;
 
   // Live playback state
   elapsed: number;
@@ -105,11 +132,14 @@ export interface SimState {
   sovaHp: number;
   sovaAlive: boolean;
   sovaFacing: 1 | -1;
+  sovaRunning: boolean;
+  sovaRagdoll: RagdollState;
 
   allyX: number;
   allyY: number;
   allyHp: number;
   allyAlive: boolean;
+  allyRagdoll: RagdollState;
 
   enemyX: number;
   enemyY: number;
@@ -117,22 +147,27 @@ export interface SimState {
   enemyMaxHp: number;
   enemyAlive: boolean;
   enemyState: 'waiting' | 'running' | 'defusing' | 'dead' | 'celebrating';
-  defuseProgress: number; // 0..1
+  enemyRagdoll: RagdollState;
+  defuseProgress: number;
+  spikePlanted: boolean;
   spikeDefused: boolean;
   spikeExploded: boolean;
 
   arrows: [ArrowEntity, ArrowEntity];
   lastGhostTrails: Array<Array<{ x: number; y: number }>>;
   killFeed: KillFeedEntry[];
+  dustPuffs: DustPuff[];
   floatingTexts: Array<{
     x: number;
     y: number;
     text: string;
     color: string;
+    size: number;
     life: number;
     maxLife: number;
   }>;
   screenShake: number;
+  comicFlash: number;
 
   outcome: OutcomeId | null;
   discoveredOutcomes: OutcomeId[];

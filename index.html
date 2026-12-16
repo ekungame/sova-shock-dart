@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>SOVA DOUBLE SHOCK // スパイク解除阻止シミュレーター</title>
+    <title>ソーヴァの空爆大作戦!! // しゃがみ設置2連ショックダーツ</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -16,25 +16,25 @@
   </head>
   <body>
     <div id="app">
-      <!-- Top Tactical Bar -->
+      <!-- Top Comic Tactical Bar -->
       <header class="top-bar">
         <div class="brand-wrap">
           <img class="brand-icon" src="./assets/fx_shock_bolt.jpg" alt="Shock Dart" />
           <div>
-            <h1 class="brand-title">SOVA <span>DOUBLE SHOCK</span></h1>
-            <div class="brand-sub">スパイク上2連ショックダーツ解除阻止ミニゲーム</div>
+            <h1 class="brand-title">ソーヴァの<span>空爆大作戦!!</span></h1>
+            <div class="brand-sub">しゃがみ設置 → 2連ショックダーツ解除阻止コメディ</div>
           </div>
         </div>
 
         <div class="stage-tabs" id="stage-tabs">
-          <button class="stage-btn active" data-stage="0">ASCENT A</button>
-          <button class="stage-btn" data-stage="1">BIND A</button>
-          <button class="stage-btn" data-stage="2">HAVEN C</button>
+          <button class="stage-btn active" data-stage="0">アセント A</button>
+          <button class="stage-btn" data-stage="1">バインド A</button>
+          <button class="stage-btn" data-stage="2">ヘイヴン C</button>
         </div>
 
         <div class="top-actions">
           <button class="hud-pill-btn" id="btn-outcomes">
-            結末図鑑 <strong id="outcome-count">0/8</strong>
+            オチ図鑑 <strong id="outcome-count">0/8</strong>
           </button>
         </div>
       </header>
@@ -124,8 +124,8 @@
           <button class="fire-btn" id="btn-fire">
             <img class="fire-icon" src="./assets/fx_shock_bolt.jpg" alt="" />
             <span>
-              <strong id="fire-btn-label">FIRE!</strong>
-              <small id="fire-btn-sub">2連射して退避</small>
+              <strong id="fire-btn-label">撃って逃げる!!</strong>
+              <small id="fire-btn-sub">2連射＆ｽﾀｺﾗ退避</small>
             </span>
           </button>
         </div>
@@ -143,8 +143,9 @@
           <div class="chat-box" id="result-chat"></div>
 
           <div class="result-actions">
-            <button class="sec-btn" id="btn-open-outcomes-from-result">結末図鑑を見る</button>
-            <button class="pri-btn" id="btn-retry">調整してもう1回撃つ</button>
+            <button class="sec-btn" id="btn-open-outcomes-from-result">オチ図鑑</button>
+            <button class="sec-btn" id="btn-retry-quick">すぐ調整して撃つ</button>
+            <button class="pri-btn" id="btn-retry">設置からもう1回!!</button>
           </div>
         </div>
       </div>
@@ -154,7 +155,7 @@
         <div class="modal-card outcomes-card">
           <div class="modal-head">
             <div>
-              <h2>結末パターン図鑑</h2>
+              <h2>爆笑オチ図鑑</h2>
               <div class="modal-meta" id="outcomes-meta">発見: 0 / 8 ・ 勝利数: 0</div>
             </div>
             <button class="close-btn" id="btn-close-outcomes">×</button>

@@ -30,6 +30,7 @@ const resultSub = document.getElementById('result-sub')!;
 const shotReportGrid = document.getElementById('shot-report-grid')!;
 const resultChat = document.getElementById('result-chat')!;
 const btnRetry = document.getElementById('btn-retry')!;
+const btnRetryQuick = document.getElementById('btn-retry-quick')!;
 const btnOpenOutcomesFromResult = document.getElementById('btn-open-outcomes-from-result')!;
 
 // Outcomes modal
@@ -44,6 +45,7 @@ const renderer = new TacticalRenderer(canvas);
 let assets: GameAssets = {
   bgSite: null,
   sova: null,
+  sovaPlant: null,
   enemy: null,
   ally: null,
   spike: null,
@@ -101,14 +103,18 @@ function syncUI() {
   btnGhost.textContent = s.showLastGhost ? '前回軌跡: ON' : '前回軌跡: OFF';
 
   // Fire button state
-  if (s.phase === 'playing') {
+  if (s.phase === 'planting') {
     btnFire.classList.add('running');
-    fireBtnLabel.textContent = 'SKIP / RESET';
-    fireBtnSub.textContent = 'やり直す';
+    fireBtnLabel.textContent = '設置中…!!';
+    fireBtnSub.textContent = 'タップで即設置完了';
+  } else if (s.phase === 'playing') {
+    btnFire.classList.add('running');
+    fireBtnLabel.textContent = 'やり直す';
+    fireBtnSub.textContent = '設置からリトライ';
   } else {
     btnFire.classList.remove('running');
-    fireBtnLabel.textContent = 'FIRE!';
-    fireBtnSub.textContent = '2連射して退避';
+    fireBtnLabel.textContent = '撃って逃げる!!';
+    fireBtnSub.textContent = '2連射＆ｽﾀｺﾗ退避';
   }
 }
 
@@ -214,6 +220,11 @@ function updateAngleFromPointer(clientX: number, clientY: number) {
 }
 
 canvas.addEventListener('pointerdown', (e) => {
+  if (sim.state.phase === 'planting') {
+    sim.skipPlanting();
+    syncUI();
+    return;
+  }
   if (sim.state.phase !== 'setup') return;
   draggingAim = true;
   canvas.setPointerCapture(e.pointerId);
@@ -293,8 +304,11 @@ btnGhost.addEventListener('click', () => {
 });
 
 btnFire.addEventListener('click', () => {
-  if (sim.state.phase === 'playing') {
-    sim.resetToSetup();
+  if (sim.state.phase === 'planting') {
+    sim.skipPlanting();
+    syncUI();
+  } else if (sim.state.phase === 'playing') {
+    sim.resetToSetup(true);
     shownResultForRun = false;
     syncUI();
   } else if (sim.state.phase === 'setup') {
@@ -306,7 +320,14 @@ btnFire.addEventListener('click', () => {
 
 btnRetry.addEventListener('click', () => {
   resultModal.classList.add('hidden');
-  sim.resetToSetup();
+  sim.resetToSetup(true);
+  shownResultForRun = false;
+  syncUI();
+});
+
+btnRetryQuick.addEventListener('click', () => {
+  resultModal.classList.add('hidden');
+  sim.resetToSetup(false);
   shownResultForRun = false;
   syncUI();
 });
@@ -327,12 +348,17 @@ btnCloseOutcomes.addEventListener('click', () => {
 
 // --- Main Loop ---
 syncUI();
+let lastPhase = sim.state.phase;
 let lastTs = performance.now();
 function frame(now: number) {
   const dt = (now - lastTs) / 1000;
   lastTs = now;
 
   sim.update(dt);
+  if (sim.state.phase !== lastPhase) {
+    lastPhase = sim.state.phase;
+    syncUI();
+  }
   renderer.render(sim.state, sim.stage, assets, dt);
 
   if (sim.state.phase === 'result' && !shownResultForRun) {
