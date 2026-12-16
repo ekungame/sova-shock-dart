@@ -2,7 +2,7 @@ export interface GameAssets {
   bgSite: HTMLImageElement | null;
   sova: HTMLCanvasElement | null;
   sovaPlant: HTMLCanvasElement | null;
-  enemy: HTMLCanvasElement | null;
+  brimstone: HTMLCanvasElement | null;
   ally: HTMLCanvasElement | null;
   spike: HTMLCanvasElement | null;
   shockIconUrl: string;
@@ -130,7 +130,7 @@ export async function loadGameAssets(): Promise<GameAssets> {
     bgSite: null,
     sova: null,
     sovaPlant: null,
-    enemy: null,
+    brimstone: null,
     ally: null,
     spike: null,
     shockIconUrl: './assets/fx_shock_bolt.jpg',
@@ -141,17 +141,17 @@ export async function loadGameAssets(): Promise<GameAssets> {
     loadImage('./assets/bg_site.jpg'),
     loadImage('./assets/char_sova.jpg'),
     loadImage('./assets/char_sova_plant.jpg'),
-    loadImage('./assets/char_enemy.jpg'),
+    loadImage('./assets/char_brimstone.jpg'),
     loadImage('./assets/char_ally.jpg'),
     loadImage('./assets/obj_spike.jpg'),
   ]);
 
   if (results[0].status === 'fulfilled') assets.bgSite = results[0].value;
-  if (results[1].status === 'fulfilled') assets.sova = stripExteriorWhite(results[1].value, 420);
-  if (results[2].status === 'fulfilled') assets.sovaPlant = stripExteriorWhite(results[2].value, 420);
-  if (results[3].status === 'fulfilled') assets.enemy = stripExteriorWhite(results[3].value, 420);
-  if (results[4].status === 'fulfilled') assets.ally = stripExteriorWhite(results[4].value, 420);
-  if (results[5].status === 'fulfilled') assets.spike = stripExteriorWhite(results[5].value, 280);
+  if (results[1].status === 'fulfilled') assets.sova = stripExteriorWhite(results[1].value, 480);
+  if (results[2].status === 'fulfilled') assets.sovaPlant = stripExteriorWhite(results[2].value, 480);
+  if (results[3].status === 'fulfilled') assets.brimstone = stripExteriorWhite(results[3].value, 480);
+  if (results[4].status === 'fulfilled') assets.ally = stripExteriorWhite(results[4].value, 440);
+  if (results[5].status === 'fulfilled') assets.spike = stripExteriorWhite(results[5].value, 300);
 
   assets.loaded = true;
   return assets;

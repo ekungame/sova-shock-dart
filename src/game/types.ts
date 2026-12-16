@@ -1,11 +1,4 @@
-export type ChargeLevel = 0 | 1 | 2 | 3;
 export type BounceCount = 0 | 1 | 2;
-
-export interface ShotConfig {
-  angleDeg: number; // 10..170 (90 = straight up, <90 = right, >90 = left)
-  charge: ChargeLevel;
-  bounces: BounceCount;
-}
 
 export interface RectObstacle {
   id: string;
@@ -28,12 +21,11 @@ export interface StageConfig {
   spikeX: number;
   allyX: number;
   retreatX: number;
-  enemySpawnX: number;
-  enemyArriveDelay: number;
+  brimSpawnX: number;
+  brimApproachTime: number; // seconds from game start until Brimstone reaches spike
   defuseDuration: number;
   obstacles: RectObstacle[];
   skyTint: string;
-  tip: string;
 }
 
 export interface ArrowEntity {
@@ -42,6 +34,9 @@ export interface ArrowEntity {
   launched: boolean;
   exploded: boolean;
   launchTime: number;
+  angleDeg: number;
+  chargeRatio: number; // 0..1 continuous!
+  bouncesInitial: BounceCount;
   x: number;
   y: number;
   vx: number;
@@ -53,8 +48,8 @@ export interface ArrowEntity {
   explodeY: number;
   explodeTime: number;
   explodeRadius: number;
-  hitTarget: 'none' | 'enemy' | 'ally' | 'self' | 'spike_empty' | 'out_of_bounds';
-  damageDealtEnemy: number;
+  hitTarget: 'none' | 'brim' | 'ally' | 'self' | 'spike_empty' | 'out_of_bounds';
+  damageDealtBrim: number;
   damageDealtAlly: number;
   damageDealtSelf: number;
 }
@@ -64,6 +59,7 @@ export type OutcomeId =
   | 'single_hit_defused'
   | 'ally_teamkill'
   | 'self_shock'
+  | 'killed_by_brim'
   | 'chaos_both_dead'
   | 'too_early_empty'
   | 'too_late_defused'
@@ -87,7 +83,15 @@ export interface OutcomeRecord {
   chatLines: Array<{ sender: string; team: 'ally' | 'enemy' | 'system'; text: string }>;
 }
 
-export type SimPhase = 'planting' | 'setup' | 'playing' | 'result';
+export type SimPhase =
+  | 'planting'
+  | 'ready'
+  | 'aim1'
+  | 'charge1'
+  | 'aim2'
+  | 'charge2'
+  | 'watch'
+  | 'result';
 
 export interface DustPuff {
   x: number;
@@ -112,21 +116,33 @@ export interface RagdollState {
 export interface SimState {
   phase: SimPhase;
   stageIndex: number;
-  selectedShot: 1 | 2;
-  shot1: ShotConfig;
-  shot2: ShotConfig;
-  shot2Delay: number;
+
+  // Player's live timing controls
+  selectedBounce: BounceCount;
+  oscAngleDeg: number;    // oscillating aim angle (22..158)
+  oscAngleDir: 1 | -1;
+  lockedAngle1: number;
+  lockedAngle2: number;
+  oscCharge: number;      // oscillating charge gauge (0..1)
+  oscChargeDir: 1 | -1;
   showLastGhost: boolean;
 
-  // Planting phase
-  plantProgress: number; // 0..1
-  plantBannerTimer: number; // brief "設置完了!!" comic cut-in
+  // Camera framing (zooms in on Sova at start so ONLY Sova is visible!)
+  camX: number;
+  camY: number;
+  camZoom: number;
+
+  // Planting & comic dialogue
+  plantProgress: number;
   sovaSpeech: string;
   allySpeech: string;
-  enemySpeech: string;
+  brimSpeech: string;
 
-  // Live playback state
+  // Live simulation time (starts ticking on Game Start!)
   elapsed: number;
+  brimCountdown: number; // seconds until Brimstone reaches spike
+
+  // Characters
   sovaX: number;
   sovaY: number;
   sovaHp: number;
@@ -141,13 +157,15 @@ export interface SimState {
   allyAlive: boolean;
   allyRagdoll: RagdollState;
 
-  enemyX: number;
-  enemyY: number;
-  enemyHp: number;
-  enemyMaxHp: number;
-  enemyAlive: boolean;
-  enemyState: 'waiting' | 'running' | 'defusing' | 'dead' | 'celebrating';
-  enemyRagdoll: RagdollState;
+  brimX: number;
+  brimY: number;
+  brimHp: number;
+  brimMaxHp: number;
+  brimAlive: boolean;
+  brimState: 'waiting' | 'running' | 'shooting_sova' | 'defusing' | 'dead' | 'celebrating';
+  brimRagdoll: RagdollState;
+  brimMuzzleFlash: number;
+
   defuseProgress: number;
   spikePlanted: boolean;
   spikeDefused: boolean;
