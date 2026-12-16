@@ -1,8 +1,7 @@
 import {
+  CHARGE_TIER_SPEEDS,
   GRAVITY,
   GROUND_Y,
-  MAX_SPEED,
-  MIN_SPEED,
   PLANT_QUOTES,
   SHOCK_BLAST_RADIUS,
   SHOCK_MAX_DAMAGE,
@@ -12,6 +11,7 @@ import {
 import {
   ArrowEntity,
   BounceCount,
+  ChargeTier,
   KillFeedEntry,
   OutcomeId,
   RagdollState,
@@ -20,7 +20,7 @@ import {
   StageConfig,
 } from './types';
 
-const SAVE_KEY = 'sova_shock_dart_save_v3';
+const SAVE_KEY = 'sova_shock_dart_save_v4';
 
 interface SavedProgress {
   discoveredOutcomes: OutcomeId[];
@@ -30,6 +30,18 @@ interface SavedProgress {
 
 function createRagdoll(): RagdollState {
   return { active: false, vx: 0, vy: 0, rot: 0, vrot: 0, offsetY: 0 };
+}
+
+export function meterToBounce(val: number): BounceCount {
+  if (val < 1 / 3) return 0;
+  if (val < 2 / 3) return 1;
+  return 2;
+}
+
+export function meterToChargeTier(val: number): ChargeTier {
+  if (val < 1 / 3) return 1;
+  if (val < 2 / 3) return 2;
+  return 3;
 }
 
 export class ShockDartSimulation {
@@ -45,7 +57,7 @@ export class ShockDartSimulation {
 
   private loadSave(): SavedProgress {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem('sova_shock_dart_save_v3');
       if (raw) {
         const p = JSON.parse(raw) as Partial<SavedProgress>;
         return {
@@ -85,7 +97,7 @@ export class ShockDartSimulation {
       exploded: false,
       launchTime: 0,
       angleDeg: 90,
-      chargeRatio: 0,
+      chargeTier: 1,
       bouncesInitial: 0,
       x: 0,
       y: 0,
@@ -115,19 +127,23 @@ export class ShockDartSimulation {
       phase: 'planting',
       stageIndex,
 
-      selectedBounce: stageIndex === 1 ? 1 : 0,
-      oscAngleDeg: 55,
+      oscBounce: 0.1,
+      oscBounceDir: 1,
+      lockedBounce1: 0,
+      lockedBounce2: 0,
+
+      oscAngleDeg: 50,
       oscAngleDir: 1,
       lockedAngle1: 90,
       lockedAngle2: 90,
-      oscCharge: 0,
-      oscChargeDir: 1,
-      showLastGhost: true,
 
-      // Start zoomed tightly on Sova & Spike so ONLY Sova is visible!
+      oscCharge: 0.05,
+      oscChargeDir: 1,
+
+      // Fixed close-up camera on Sova & Spike — stays zoomed in without pulling back!
       camX: st.spikeX,
-      camY: GROUND_Y - 115,
-      camZoom: 1.56,
+      camY: GROUND_Y - 140,
+      camZoom: 1.48,
 
       plantProgress: 0,
       sovaSpeech: this.pickPlantQuote(),
@@ -166,7 +182,6 @@ export class ShockDartSimulation {
       spikeExploded: false,
 
       arrows: [this.createEmptyArrow(1), this.createEmptyArrow(2)],
-      lastGhostTrails: [],
       killFeed: [],
       dustPuffs: [],
       floatingTexts: [],
@@ -187,34 +202,17 @@ export class ShockDartSimulation {
       wins: this.state.wins,
       attempts: this.state.attempts,
     };
-    const showGhost = this.state.showLastGhost;
     this.state = this.createInitialState(clamped, saved);
-    this.state.showLastGhost = showGhost;
-  }
-
-  public setBounce(b: BounceCount) {
-    this.state.selectedBounce = b;
   }
 
   public resetToPlant() {
     const s = this.state;
-    const trails: Array<Array<{ x: number; y: number }>> = [];
-    for (const a of s.arrows) {
-      if (a.trail.length > 2) trails.push([...a.trail]);
-    }
     const saved: SavedProgress = {
       discoveredOutcomes: s.discoveredOutcomes,
       wins: s.wins,
       attempts: s.attempts,
     };
-    const showGhost = s.showLastGhost;
-    const prevStage = s.stageIndex;
-    const prevBounce = s.selectedBounce;
-
-    this.state = this.createInitialState(prevStage, saved);
-    this.state.showLastGhost = showGhost;
-    this.state.selectedBounce = prevBounce;
-    this.state.lastGhostTrails = trails.length > 0 ? trails : s.lastGhostTrails;
+    this.state = this.createInitialState(s.stageIndex, saved);
     this.resultDelayTimer = 0;
   }
 
@@ -222,7 +220,6 @@ export class ShockDartSimulation {
     const s = this.state;
 
     if (s.phase === 'planting') {
-      // Skip directly to ready!
       s.plantProgress = 1;
       s.spikePlanted = true;
       s.phase = 'ready';
@@ -231,16 +228,24 @@ export class ShockDartSimulation {
     }
 
     if (s.phase === 'ready') {
-      // GAME START! Stand up, start oscillating Shot 1 angle!
-      s.phase = 'aim1';
+      // GAME START -> Start with Bounce Meter for Shot #1!
+      s.phase = 'bounce1';
       s.elapsed = 0;
       s.brimCountdown = this.stage.brimApproachTime;
       s.attempts += 1;
+      s.oscBounce = 0.05;
+      s.oscBounceDir = 1;
+      s.comicFlash = 0.25;
+      this.persistSave();
+      return;
+    }
+
+    if (s.phase === 'bounce1') {
+      s.lockedBounce1 = meterToBounce(s.oscBounce);
+      s.phase = 'aim1';
       s.oscAngleDeg = 42;
       s.oscAngleDir = 1;
-      s.sovaSpeech = '1発目！向きをストップで決めろ!!';
-      s.comicFlash = 0.28;
-      this.persistSave();
+      this.addFloatingText(s.sovaX, GROUND_Y - 195, `バウンス ${s.lockedBounce1}回!!`, '#facc15', 24);
       return;
     }
 
@@ -249,18 +254,26 @@ export class ShockDartSimulation {
       s.phase = 'charge1';
       s.oscCharge = 0.05;
       s.oscChargeDir = 1;
-      s.sovaSpeech = `向き ${s.lockedAngle1}°！チャージを止めろ!!`;
-      this.addFloatingText(s.sovaX, GROUND_Y - 195, `${s.lockedAngle1}° ロック!!`, '#38bdf8', 24);
+      this.addFloatingText(s.sovaX, GROUND_Y - 195, `向き ${s.lockedAngle1}°!!`, '#38bdf8', 24);
       return;
     }
 
     if (s.phase === 'charge1') {
-      // Fire Shot #1! Immediately start FAST Shot #2 aiming!
-      this.launchArrow(s.arrows[0], s.lockedAngle1, s.oscCharge, s.selectedBounce);
+      const tier = meterToChargeTier(s.oscCharge);
+      this.launchArrow(s.arrows[0], s.lockedAngle1, tier, s.lockedBounce1);
+      // Immediately start FAST Shot #2: Bounce -> Aim -> Charge!
+      s.phase = 'bounce2';
+      s.oscBounce = 0.95;
+      s.oscBounceDir = -1;
+      return;
+    }
+
+    if (s.phase === 'bounce2') {
+      s.lockedBounce2 = meterToBounce(s.oscBounce);
       s.phase = 'aim2';
       s.oscAngleDeg = 142;
       s.oscAngleDir = -1;
-      s.sovaSpeech = '2発目急げ!! 右左めっちゃ速いぞ!!';
+      this.addFloatingText(s.sovaX, GROUND_Y - 195, `2発目バウンス ${s.lockedBounce2}回!!`, '#facc15', 24);
       return;
     }
 
@@ -269,19 +282,17 @@ export class ShockDartSimulation {
       s.phase = 'charge2';
       s.oscCharge = 0.05;
       s.oscChargeDir = 1;
-      s.sovaSpeech = `2発目 ${s.lockedAngle2}°！チャージ急げ!!`;
-      this.addFloatingText(s.sovaX, GROUND_Y - 195, `${s.lockedAngle2}° ロック!!`, '#facc15', 24);
+      this.addFloatingText(s.sovaX, GROUND_Y - 195, `2発目 ${s.lockedAngle2}°!!`, '#facc15', 24);
       return;
     }
 
     if (s.phase === 'charge2') {
-      // Fire Shot #2 and immediately sprint away to safety!
-      this.launchArrow(s.arrows[1], s.lockedAngle2, s.oscCharge, s.selectedBounce);
+      const tier = meterToChargeTier(s.oscCharge);
+      this.launchArrow(s.arrows[1], s.lockedAngle2, tier, s.lockedBounce2);
       s.phase = 'watch';
       s.sovaRunning = true;
       s.sovaFacing = -1;
       s.sovaSpeech = '2発撃った!! ｽﾀｺﾗｻｯｻ〜!!';
-      s.allySpeech = 'おっソーヴァ逃げ帰ってきたw';
       return;
     }
   }
@@ -289,18 +300,18 @@ export class ShockDartSimulation {
   private launchArrow(
     arrow: ArrowEntity,
     angleDeg: number,
-    chargeRatio: number,
+    chargeTier: ChargeTier,
     bounces: BounceCount
   ) {
     const s = this.state;
     const rad = (angleDeg * Math.PI) / 180;
-    const speed = MIN_SPEED + (MAX_SPEED - MIN_SPEED) * chargeRatio;
+    const speed = CHARGE_TIER_SPEEDS[chargeTier];
     arrow.launched = true;
     arrow.active = true;
     arrow.exploded = false;
     arrow.launchTime = s.elapsed;
     arrow.angleDeg = angleDeg;
-    arrow.chargeRatio = chargeRatio;
+    arrow.chargeTier = chargeTier;
     arrow.bouncesInitial = bounces;
     arrow.x = s.sovaX + 16;
     arrow.y = GROUND_Y - 115;
@@ -314,7 +325,7 @@ export class ShockDartSimulation {
     this.addFloatingText(
       arrow.x,
       arrow.y - 26,
-      arrow.index === 1 ? 'バシュッ!! (1発目)' : 'バシュバシュッ!! (2発目)',
+      arrow.index === 1 ? `バシュッ!! (CHG ${chargeTier})` : `バシュバシュッ!! (CHG ${chargeTier})`,
       arrow.index === 1 ? '#38bdf8' : '#facc15',
       24
     );
@@ -427,21 +438,10 @@ export class ShockDartSimulation {
       clampedDt
     );
 
-    // Smooth camera transitions!
-    // Close-up on Sova during planting/ready/aiming; pull back cleanly once retreating or Brimstone appears!
-    const needWideView =
-      s.phase === 'watch' ||
-      s.phase === 'result' ||
-      s.brimState !== 'waiting' ||
-      !s.sovaAlive;
-    const targetZoom = needWideView ? 1.0 : s.phase === 'planting' || s.phase === 'ready' ? 1.58 : 1.38;
-    const targetCamX = needWideView ? WORLD_W / 2 : st.spikeX;
-    const targetCamY = needWideView ? 360 : s.phase === 'planting' || s.phase === 'ready' ? GROUND_Y - 115 : GROUND_Y - 145;
-
-    const camLerp = Math.min(1, clampedDt * 4.2);
-    s.camZoom += (targetZoom - s.camZoom) * camLerp;
-    s.camX += (targetCamX - s.camX) * camLerp;
-    s.camY += (targetCamY - s.camY) * camLerp;
+    // Camera stays fixed and zoomed-in on Spike / Sova (NEVER zooms out after Sova retreats!)
+    s.camX = st.spikeX;
+    s.camY = GROUND_Y - 140;
+    s.camZoom = 1.48;
 
     // 1. Planting Phase
     if (s.phase === 'planting') {
@@ -462,14 +462,22 @@ export class ShockDartSimulation {
       return;
     }
 
-    // 2. Active Live Phases (aim1 / charge1 / aim2 / charge2 / watch)
+    // 2. Active Live Phases
     s.elapsed += clampedDt;
     s.brimCountdown = Math.max(0, st.brimApproachTime - s.elapsed);
 
-    // Oscillate Aim Line or Charge Gauge
-    if (s.phase === 'aim1') {
-      const speedDegPerSec = 108;
-      s.oscAngleDeg += s.oscAngleDir * speedDegPerSec * clampedDt;
+    // Meter oscillations (Shot #2 is much faster!)
+    if (s.phase === 'bounce1') {
+      s.oscBounce += s.oscBounceDir * 1.15 * clampedDt;
+      if (s.oscBounce >= 1) {
+        s.oscBounce = 1;
+        s.oscBounceDir = -1;
+      } else if (s.oscBounce <= 0) {
+        s.oscBounce = 0;
+        s.oscBounceDir = 1;
+      }
+    } else if (s.phase === 'aim1') {
+      s.oscAngleDeg += s.oscAngleDir * 105 * clampedDt;
       if (s.oscAngleDeg >= 156) {
         s.oscAngleDeg = 156;
         s.oscAngleDir = -1;
@@ -478,8 +486,7 @@ export class ShockDartSimulation {
         s.oscAngleDir = 1;
       }
     } else if (s.phase === 'charge1') {
-      const chargeSpeed = 1.25;
-      s.oscCharge += s.oscChargeDir * chargeSpeed * clampedDt;
+      s.oscCharge += s.oscChargeDir * 1.2 * clampedDt;
       if (s.oscCharge >= 1) {
         s.oscCharge = 1;
         s.oscChargeDir = -1;
@@ -487,10 +494,17 @@ export class ShockDartSimulation {
         s.oscCharge = 0;
         s.oscChargeDir = 1;
       }
+    } else if (s.phase === 'bounce2') {
+      s.oscBounce += s.oscBounceDir * 1.95 * clampedDt;
+      if (s.oscBounce >= 1) {
+        s.oscBounce = 1;
+        s.oscBounceDir = -1;
+      } else if (s.oscBounce <= 0) {
+        s.oscBounce = 0;
+        s.oscBounceDir = 1;
+      }
     } else if (s.phase === 'aim2') {
-      // 2nd shot swings MUCH FASTER!
-      const speedDegPerSec = 198;
-      s.oscAngleDeg += s.oscAngleDir * speedDegPerSec * clampedDt;
+      s.oscAngleDeg += s.oscAngleDir * 195 * clampedDt;
       if (s.oscAngleDeg >= 156) {
         s.oscAngleDeg = 156;
         s.oscAngleDir = -1;
@@ -499,9 +513,7 @@ export class ShockDartSimulation {
         s.oscAngleDir = 1;
       }
     } else if (s.phase === 'charge2') {
-      // 2nd shot charge bar is also fast!
-      const chargeSpeed = 1.85;
-      s.oscCharge += s.oscChargeDir * chargeSpeed * clampedDt;
+      s.oscCharge += s.oscChargeDir * 1.9 * clampedDt;
       if (s.oscCharge >= 1) {
         s.oscCharge = 1;
         s.oscChargeDir = -1;
@@ -511,12 +523,12 @@ export class ShockDartSimulation {
       }
     }
 
-    // 3. Sova retreat movement after firing shot #2
+    // 3. Sova runs left off-screen after firing Shot #2
     if (s.phase === 'watch' && s.sovaAlive) {
       if (s.sovaX > st.retreatX) {
         s.sovaFacing = -1;
         s.sovaRunning = true;
-        s.sovaX = Math.max(st.retreatX, s.sovaX - 335 * clampedDt);
+        s.sovaX = Math.max(st.retreatX, s.sovaX - 350 * clampedDt);
         this.dustTimer -= clampedDt;
         if (this.dustTimer <= 0) {
           this.dustTimer = 0.08;
@@ -525,28 +537,23 @@ export class ShockDartSimulation {
       } else {
         s.sovaFacing = 1;
         s.sovaRunning = false;
-        if (s.brimAlive && !s.spikeDefused) {
-          s.sovaSpeech = 'ふぅ…あとはおじさんに当たるのを待つだけw';
-        }
       }
     }
 
-    // 4. Brimstone approaches from the right!
-    // Brimstone begins running in ~1.9s before brimApproachTime so he arrives right on schedule.
-    const runStartTime = Math.max(1.2, st.brimApproachTime - 1.9);
+    // 4. Brimstone marches in from the right!
+    const runStartTime = Math.max(2.0, st.brimApproachTime - 1.95);
     const defuseSpotX = st.spikeX + 64;
 
     if (s.brimAlive) {
       if (s.brimState === 'waiting' && s.elapsed >= runStartTime) {
         s.brimState = 'running';
         s.brimSpeech = 'ブリムストーン参上!! 解除すんぞコラ!!';
-        this.addFloatingText(st.brimSpawnX - 90, GROUND_Y - 175, 'ブリムストーン接近!!', '#fb923c', 24);
       }
 
       if (s.brimState === 'running') {
-        s.brimX -= 290 * clampedDt;
+        s.brimX -= 275 * clampedDt;
 
-        // If Sova is STILL standing on the spike aiming when Brimstone gets within shooting distance -> BRIMSTONE SHOOTS SOVA!
+        // If Sova is STILL standing on the spike when Brimstone gets in line-of-sight -> BRIMSTONE SHOOTS SOVA!
         const sovaStillOnSite =
           s.sovaAlive &&
           s.phase !== 'watch' &&
@@ -558,7 +565,7 @@ export class ShockDartSimulation {
           s.brimSpeech = 'そこで何モタモタしてんじゃ!! ズドン!!';
           s.sovaAlive = false;
           s.sovaHp = 0;
-          s.sovaSpeech = 'ギャアアア!! まだ2発目狙ってたのに!!';
+          s.sovaSpeech = 'ギャアアア!! まだ狙ってたのに!!';
           s.screenShake = 18;
           s.comicFlash = 0.35;
           this.triggerRagdoll(s.sovaRagdoll, -1);
@@ -572,8 +579,7 @@ export class ShockDartSimulation {
           s.brimSpeech = 'ピーーッ…どうせ空撃ち外れるわいw';
         }
       } else if (s.brimState === 'shooting_sova') {
-        // After shooting Sova, Brim walks up and celebrates
-        if (s.brimX > defuseSpotX + 30) {
+        if (s.brimX > defuseSpotX + 35) {
           s.brimX -= 160 * clampedDt;
         }
       } else if (s.brimState === 'defusing') {
@@ -587,7 +593,7 @@ export class ShockDartSimulation {
       }
     }
 
-    // 5. Real-time arrow physics! (Shot #1 flies & can drop right on Sova's head if you wait too long on Shot #2!)
+    // 5. Real-time arrow physics
     const subSteps = 6;
     const subDt = clampedDt / subSteps;
     for (const arrow of s.arrows) {
@@ -598,12 +604,11 @@ export class ShockDartSimulation {
       }
     }
 
-    // If Sova died while still aiming (either from his own Arrow #1 or Brimstone), switch to watch so outcome finalizes!
     if (!s.sovaAlive && s.phase !== 'watch') {
       s.phase = 'watch';
     }
 
-    // 6. Check round completion
+    // 6. Check round end
     const a1Done = !s.arrows[0].launched || !s.arrows[0].active;
     const a2Done = !s.arrows[1].launched || !s.arrows[1].active;
     const bothArrowsSettled =
@@ -617,7 +622,7 @@ export class ShockDartSimulation {
       s.spikeDefused ||
       shotByBrim ||
       (!s.sovaAlive && bothArrowsSettled) ||
-      (s.phase === 'watch' && bothArrowsSettled && s.elapsed > st.brimApproachTime + 3.0);
+      (s.phase === 'watch' && bothArrowsSettled && s.elapsed > st.brimApproachTime + 3.5);
 
     if (roundOver) {
       this.resultDelayTimer += clampedDt;
@@ -643,20 +648,13 @@ export class ShockDartSimulation {
       if (arrow.trail.length > 260) arrow.trail.shift();
     }
 
-    if (arrow.x < -120 || arrow.x > WORLD_W + 120 || arrow.y < -1500) {
+    if (arrow.x < -120 || arrow.x > WORLD_W + 120 || arrow.y < -3200) {
       arrow.active = false;
       arrow.exploded = true;
       arrow.explodeX = Math.max(0, Math.min(WORLD_W, arrow.x));
       arrow.explodeY = Math.max(0, Math.min(GROUND_Y, arrow.y));
       arrow.explodeTime = this.state.elapsed;
       arrow.hitTarget = 'out_of_bounds';
-      this.addFloatingText(
-        Math.max(120, Math.min(WORLD_W - 120, arrow.x)),
-        110,
-        '宇宙の彼方へ…！',
-        '#facc15',
-        22
-      );
       return;
     }
 
@@ -714,11 +712,11 @@ export class ShockDartSimulation {
   }
 
   private calcBlastDamage(ax: number, ay: number, tx: number, ty: number): number {
-    const dist = Math.hypot(ax - tx, (ay - ty) * 0.6);
+    const dist = Math.hypot(ax - tx, (ay - ty) * 0.55);
     if (dist > SHOCK_BLAST_RADIUS) return 0;
-    if (dist <= 52) return SHOCK_MAX_DAMAGE;
-    const t = (dist - 52) / (SHOCK_BLAST_RADIUS - 52);
-    return Math.round(SHOCK_MAX_DAMAGE * (1 - t * 0.6));
+    if (dist <= 78) return SHOCK_MAX_DAMAGE;
+    const t = (dist - 78) / (SHOCK_BLAST_RADIUS - 78);
+    return Math.round(SHOCK_MAX_DAMAGE * (1 - t * 0.58));
   }
 
   private explodeArrow(arrow: ArrowEntity) {
@@ -748,7 +746,6 @@ export class ShockDartSimulation {
           s.brimState = 'dead';
           s.spikeExploded = true;
           s.brimSpeech = 'ぐわぁぁ!! ワシのヒゲがァァ!!';
-          s.sovaSpeech = '計算通り!!（目押し魂）';
           this.triggerRagdoll(s.brimRagdoll, 1);
           this.spawnDustBurst(s.brimX, GROUND_Y - 60, 14, '#334155');
           this.pushKillFeed('ソーヴァ(自分)', 'ブリムストーン', false, false);
@@ -758,19 +755,17 @@ export class ShockDartSimulation {
       }
     }
 
-    // 2. Ally hit (friendly fire!)
+    // 2. Ally hit (offscreen left -> show dramatic scream!)
     if (s.allyAlive) {
       const dmg = this.calcBlastDamage(arrow.x, arrow.y, s.allyX, GROUND_Y - 75);
       if (dmg > 0) {
         arrow.damageDealtAlly = dmg;
         s.allyHp = Math.max(0, s.allyHp - dmg);
         if (arrow.hitTarget === 'none') arrow.hitTarget = 'ally';
-        this.addFloatingText(s.allyX, GROUND_Y - 180, `味方誤爆 -${dmg}!!`, '#facc15', 26);
         if (s.allyHp <= 0) {
           s.allyAlive = false;
-          s.allySpeech = 'いやなんで俺やねん!! 通報したわ!!';
+          s.allySpeech = 'ギャアアア!! 俺は敵じゃねえぞ!! (左から悲鳴)';
           this.triggerRagdoll(s.allyRagdoll, -1);
-          this.spawnDustBurst(s.allyX, GROUND_Y - 60, 14, '#334155');
           this.pushKillFeed('ソーヴァ(自分)', '味方(ブチギレ)', true, false);
         } else {
           s.allySpeech = '熱っ!! こっち撃つなや!!';
@@ -778,7 +773,7 @@ export class ShockDartSimulation {
       }
     }
 
-    // 3. Sova self-shock! (Wait too long on Shot 2 -> Shot 1 drops on your own head!)
+    // 3. Sova self-shock!
     if (s.sovaAlive) {
       const dmg = this.calcBlastDamage(arrow.x, arrow.y, s.sovaX, GROUND_Y - 75);
       if (dmg > 0) {

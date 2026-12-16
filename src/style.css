@@ -288,6 +288,7 @@ body,
   box-shadow: 0 8px 26px rgba(250, 204, 21, 0.45);
   animation: pulseStart 1.1s ease-in-out infinite;
 }
+.main-action-btn.state-bounce1,
 .main-action-btn.state-aim1 {
   background: linear-gradient(135deg, #0ea5e9, #2563eb);
   box-shadow: 0 8px 24px rgba(14, 165, 233, 0.45);
@@ -297,6 +298,7 @@ body,
   background: linear-gradient(135deg, #ff4655, #dc2626);
   box-shadow: 0 8px 26px rgba(255, 70, 85, 0.5);
 }
+.main-action-btn.state-bounce2,
 .main-action-btn.state-aim2 {
   background: linear-gradient(135deg, #eab308, #ea580c);
   color: #0f172a;

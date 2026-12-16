@@ -1,4 +1,5 @@
 import { GameAssets } from './assets';
+import { meterToBounce, meterToChargeTier } from './simulation';
 import {
   GROUND_Y,
   SHOCK_BLAST_RADIUS,
@@ -23,7 +24,7 @@ export class TacticalRenderer {
     ctx.clearRect(0, 0, WORLD_W, WORLD_H);
 
     // =========================================================================
-    // WORLD SPACE (with smooth dynamic camera zoom + screen shake!)
+    // WORLD SPACE (Fixed zoomed close-up on Sova & Spike!)
     // =========================================================================
     ctx.save();
     const shakeX = state.screenShake > 0.2 ? (Math.random() - 0.5) * state.screenShake : 0;
@@ -47,7 +48,7 @@ export class TacticalRenderer {
     ctx.fillStyle = stage.skyTint;
     ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
-    this.drawGroundAndZones(ctx, state, stage);
+    this.drawGroundAndZones(ctx, stage);
 
     if (stage.windAccelX !== 0) {
       this.drawWindStreaks(ctx, stage.windAccelX);
@@ -59,54 +60,41 @@ export class TacticalRenderer {
     // 3. Dust / smoke puffs
     this.drawDustPuffs(ctx, state);
 
-    // 4. Last attempt ghost trails (only after Game Start!)
-    if (
-      state.showLastGhost &&
-      state.lastGhostTrails.length > 0 &&
-      state.phase !== 'planting' &&
-      state.phase !== 'ready'
-    ) {
-      this.drawGhostTrails(ctx, state.lastGhostTrails);
-    }
-
-    // 5. Spike (visible once planted)
+    // 4. Spike (visible once planted)
     if (state.spikePlanted) {
       this.drawSpike(ctx, state, stage, assets);
     }
 
-    // 6. Characters
-    // Only show Ally once camera zooms out for retreat/watch/result so initial screen has ONLY Sova!
-    const showAlly = state.phase === 'watch' || state.phase === 'result' || !state.allyAlive;
-    if (showAlly) {
-      this.drawAlly(ctx, state, assets);
-    }
+    // 5. Characters (Sova & Brimstone; Ally stays offscreen left in Main!)
     this.drawSova(ctx, state, assets);
     this.drawBrimstone(ctx, state, assets);
 
-    // 7. Live Oscillating Aim Line (aim1 / aim2) OR Locked Line + Charge Gauge (charge1 / charge2)
-    if (state.phase === 'aim1' || state.phase === 'aim2') {
+    // 6. Active Timing Meters directly above Sova!
+    if (state.phase === 'bounce1' || state.phase === 'bounce2') {
+      this.drawBounceMeter(ctx, state);
+    } else if (state.phase === 'aim1' || state.phase === 'aim2') {
       this.drawOscillatingAimLine(ctx, state);
     } else if (state.phase === 'charge1' || state.phase === 'charge2') {
       this.drawLockedLineAndChargeGauge(ctx, state);
     }
 
-    // 8. Planting progress bar
+    // 7. Planting gauge
     if (state.phase === 'planting') {
       this.drawPlantingGauge(ctx, state, stage);
     }
 
-    // 9. Arrows & Electric Explosions
+    // 8. Arrows & Explosions
     for (const arrow of state.arrows) {
       this.drawArrow(ctx, arrow, state.elapsed);
     }
 
-    // 10. Comic Onomatopoeia floating texts
+    // 9. Comic Onomatopoeia
     this.drawFloatingTexts(ctx, state);
 
     ctx.restore(); // End World Space
 
     // =========================================================================
-    // SCREEN SPACE OVERLAYS (Speed lines, HUD, Kill feed, High-altitude markers)
+    // SCREEN SPACE OVERLAYS
     // =========================================================================
     if (state.comicFlash > 0.02) {
       this.drawComicSpeedLines(ctx, state.comicFlash);
@@ -116,7 +104,7 @@ export class TacticalRenderer {
     ctx.restore();
   }
 
-  private drawGroundAndZones(ctx: CanvasRenderingContext2D, state: SimState, stage: StageConfig) {
+  private drawGroundAndZones(ctx: CanvasRenderingContext2D, stage: StageConfig) {
     ctx.fillStyle = 'rgba(15, 25, 35, 0.56)';
     ctx.fillRect(-300, GROUND_Y, WORLD_W + 600, 400);
 
@@ -129,18 +117,10 @@ export class TacticalRenderer {
 
     ctx.font = '900 13px "Noto Sans JP", sans-serif';
     ctx.textAlign = 'center';
-
     ctx.fillStyle = 'rgba(255, 70, 85, 0.3)';
     ctx.fillRect(stage.spikeX - 82, GROUND_Y - 5, 164, 10);
     ctx.fillStyle = '#fecdd3';
     ctx.fillText('スパイク設置ポジション', stage.spikeX, GROUND_Y + 24);
-
-    if (state.phase === 'watch' || state.phase === 'result') {
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
-      ctx.fillRect(70, GROUND_Y - 5, 260, 10);
-      ctx.fillStyle = '#bae6fd';
-      ctx.fillText('安全エリア (味方待機)', 200, GROUND_Y + 24);
-    }
   }
 
   private drawWindStreaks(ctx: CanvasRenderingContext2D, windAccelX: number) {
@@ -201,34 +181,83 @@ export class TacticalRenderer {
     ctx.restore();
   }
 
-  private drawGhostTrails(ctx: CanvasRenderingContext2D, trails: Array<Array<{ x: number; y: number }>>) {
+  /**
+   * STEP 1: Bounce Count Meter (0 | 1 | 2) divided cleanly into 3 zones with 2 vertical lines!
+   */
+  private drawBounceMeter(ctx: CanvasRenderingContext2D, state: SimState) {
+    const ox = state.sovaX + 14;
+    const oy = GROUND_Y - 122;
+    const isSecond = state.phase === 'bounce2';
+    const accent = isSecond ? '#facc15' : '#38bdf8';
+
+    const gw = 264;
+    const gh = 34;
+    const gx = ox - gw / 2;
+    const gy = oy - 165;
+    const segW = gw / 3;
+    const currentBounce = meterToBounce(state.oscBounce);
+
     ctx.save();
-    ctx.setLineDash([7, 7]);
-    ctx.lineWidth = 2.5;
-    trails.forEach((trail, idx) => {
-      ctx.strokeStyle = idx === 0 ? 'rgba(56, 189, 248, 0.42)' : 'rgba(250, 204, 21, 0.42)';
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(gx - 10, gy - 36, gw + 20, gh + 48);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(gx - 10, gy - 36, gw + 20, gh + 48);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 15px "Noto Sans JP", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      isSecond ? '2発目 バウンス数 (速い!!)' : '1発目 バウンス数を選べ!!',
+      ox,
+      gy - 12
+    );
+
+    const colors = ['#38bdf8', '#facc15', '#fb923c'];
+    const labels = ['0回', '1回', '2回'];
+
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = colors[i];
+      ctx.globalAlpha = currentBounce === i ? 0.65 : 0.22;
+      ctx.fillRect(gx + i * segW, gy, segW, gh);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = currentBounce === i ? '#ffffff' : '#cbd5e1';
+      ctx.font = '900 15px "Noto Sans JP", sans-serif';
+      ctx.fillText(labels[i], gx + i * segW + segW / 2, gy + 22);
+    }
+
+    // 2 crisp vertical divider lines separating 0 | 1 | 2
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    for (let d = 1; d <= 2; d++) {
+      const lx = gx + d * segW;
       ctx.beginPath();
-      trail.forEach((pt, i) => {
-        if (i === 0) ctx.moveTo(pt.x, pt.y);
-        else ctx.lineTo(pt.x, pt.y);
-      });
+      ctx.moveTo(lx, gy);
+      ctx.lineTo(lx, gy + gh);
       ctx.stroke();
-    });
+    }
+
+    // Moving needle
+    const nx = gx + gw * state.oscBounce;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(nx - 3.5, gy - 6, 7, gh + 12);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(nx - 3.5, gy - 6, 7, gh + 12);
     ctx.restore();
   }
 
   /**
-   * Draws the sweeping left-right aim line directly above Sova!
+   * STEP 2: Left-Right Sweeping Aim Line above Sova!
    */
   private drawOscillatingAimLine(ctx: CanvasRenderingContext2D, state: SimState) {
     const ox = state.sovaX + 14;
     const oy = GROUND_Y - 122;
     const isSecond = state.phase === 'aim2';
     const color = isSecond ? '#facc15' : '#38bdf8';
-    const radius = 175;
+    const radius = 152;
 
     ctx.save();
-    // Semicircle protractor arc showing sweep range (24°..156°)
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
     ctx.lineWidth = 5;
     ctx.setLineDash([8, 8]);
@@ -237,18 +266,17 @@ export class TacticalRenderer {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Sweet-spot vertical marker (90° straight up)
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-    ctx.lineWidth = 2;
+    // Straight up 90° tick
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(ox, oy - radius + 12);
     ctx.lineTo(ox, oy - radius - 14);
     ctx.stroke();
 
-    // Moving bright aim line!
     const rad = (state.oscAngleDeg * Math.PI) / 180;
-    const ex = ox + Math.cos(rad) * (radius + 26);
-    const ey = oy - Math.sin(rad) * (radius + 26);
+    const ex = ox + Math.cos(rad) * (radius + 24);
+    const ey = oy - Math.sin(rad) * (radius + 24);
 
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 10;
@@ -266,7 +294,6 @@ export class TacticalRenderer {
     ctx.lineTo(ex, ey);
     ctx.stroke();
 
-    // Glowing arrowhead at tip
     ctx.translate(ex, ey);
     ctx.rotate(-rad);
     ctx.fillStyle = color;
@@ -278,41 +305,41 @@ export class TacticalRenderer {
     ctx.fill();
     ctx.restore();
 
-    // Angle & speed readout pill above arc
     ctx.save();
+    const lockedB = isSecond ? state.lockedBounce2 : state.lockedBounce1;
     const label = isSecond
-      ? `2発目 (激速!!) 向き: ${Math.round(state.oscAngleDeg)}°`
-      : `1発目 向き: ${Math.round(state.oscAngleDeg)}°`;
-    ctx.font = '900 16px "Noto Sans JP", sans-serif';
-    const tw = ctx.measureText(label).width + 24;
+      ? `2発目(速!!) 向き ${Math.round(state.oscAngleDeg)}° [バウンス:${lockedB}]`
+      : `1発目 向き ${Math.round(state.oscAngleDeg)}° [バウンス:${lockedB}]`;
+    ctx.font = '900 15px "Noto Sans JP", sans-serif';
+    const tw = ctx.measureText(label).width + 22;
     const bx = ox - tw / 2;
-    const by = oy - radius - 52;
+    const by = oy - radius - 48;
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(bx, by, tw, 30);
+    ctx.fillRect(bx, by, tw, 28);
     ctx.strokeStyle = color;
     ctx.lineWidth = 3;
-    ctx.strokeRect(bx, by, tw, 30);
+    ctx.strokeRect(bx, by, tw, 28);
     ctx.fillStyle = color;
     ctx.textAlign = 'center';
-    ctx.fillText(label, ox, by + 20);
+    ctx.fillText(label, ox, by + 19);
     ctx.restore();
   }
 
   /**
-   * Draws locked aim direction + big timing Charge Gauge!
+   * STEP 3: 3-Tier Charge Gauge with 2 crisp vertical divider lines!
    */
   private drawLockedLineAndChargeGauge(ctx: CanvasRenderingContext2D, state: SimState) {
     const ox = state.sovaX + 14;
     const oy = GROUND_Y - 122;
     const isSecond = state.phase === 'charge2';
-    const color = isSecond ? '#facc15' : '#38bdf8';
+    const accent = isSecond ? '#facc15' : '#38bdf8';
     const lockedDeg = isSecond ? state.lockedAngle2 : state.lockedAngle1;
     const rad = (lockedDeg * Math.PI) / 180;
-    const len = 85 + state.oscCharge * 130;
+    const currentTier = meterToChargeTier(state.oscCharge);
+    const len = 75 + currentTier * 45;
 
-    // Locked line growing with charge!
     ctx.save();
-    ctx.strokeStyle = color;
+    ctx.strokeStyle = accent;
     ctx.lineWidth = 5;
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
@@ -321,57 +348,77 @@ export class TacticalRenderer {
     ctx.stroke();
     ctx.restore();
 
-    // Big Horizontal Charge Gauge directly above Sova!
-    const gw = 260;
-    const gh = 30;
+    const gw = 270;
+    const gh = 34;
     const gx = ox - gw / 2;
-    const gy = oy - 195;
+    const gy = oy - 165;
+    const segW = gw / 3;
 
     ctx.save();
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(gx - 10, gy - 34, gw + 20, gh + 48);
-    ctx.strokeStyle = color;
+    ctx.fillRect(gx - 10, gy - 36, gw + 20, gh + 56);
+    ctx.strokeStyle = accent;
     ctx.lineWidth = 3.5;
-    ctx.strokeRect(gx - 10, gy - 34, gw + 20, gh + 48);
+    ctx.strokeRect(gx - 10, gy - 36, gw + 20, gh + 56);
 
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 15px "Noto Sans JP", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
-      isSecond ? '2発目チャージ (速い!!) ストップで発射!' : '1発目チャージ!! ストップで発射!',
+      isSecond ? '2発目チャージ (速!!) ストップで発射!' : '1発目チャージ!! ストップで発射!',
       ox,
-      gy - 11
+      gy - 12
     );
 
-    // 4-tier color bar background (0 / 1 / 2 / MAX)
-    const segW = gw / 4;
-    const colors = ['#64748b', '#38bdf8', '#22c55e', '#ff4655'];
-    const labels = ['弱', '1本', '2本', 'MAX'];
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = colors[i];
-      ctx.globalAlpha = 0.28;
-      ctx.fillRect(gx + i * segW, gy, segW - 2, gh);
+    // 3 clearly separated charge zones
+    const tierColors = ['#38bdf8', '#22c55e', '#ff4655'];
+    const tierLabels = ['チャージ 1', 'チャージ 2', 'チャージ 3'];
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = tierColors[i];
+      ctx.globalAlpha = 0.25;
+      ctx.fillRect(gx + i * segW, gy, segW, gh);
       ctx.globalAlpha = 1;
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = '900 11px "Noto Sans JP", sans-serif';
-      ctx.fillText(labels[i], gx + i * segW + segW / 2, gy + gh + 12);
     }
 
-    // Active filled bar
+    // Filled gauge bar up to current needle
     const fillGrad = ctx.createLinearGradient(gx, gy, gx + gw, gy);
     fillGrad.addColorStop(0, '#38bdf8');
-    fillGrad.addColorStop(0.65, '#facc15');
+    fillGrad.addColorStop(0.5, '#22c55e');
     fillGrad.addColorStop(1, '#ff4655');
     ctx.fillStyle = fillGrad;
     ctx.fillRect(gx, gy, gw * state.oscCharge, gh);
 
-    // Bright moving needle
+    // TWO BOLD VERTICAL DIVIDER LINES dividing the gauge into 3 clear stages!
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    for (let d = 1; d <= 2; d++) {
+      const lx = gx + d * segW;
+      ctx.beginPath();
+      ctx.moveTo(lx, gy - 2);
+      ctx.lineTo(lx, gy + gh + 2);
+      ctx.stroke();
+    }
+
+    // Outer frame for gauge track
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(gx, gy, gw, gh);
+
+    // Tier labels beneath each of the 3 zones
+    for (let i = 0; i < 3; i++) {
+      const isActive = currentTier === i + 1;
+      ctx.fillStyle = isActive ? '#fde047' : '#cbd5e1';
+      ctx.font = '900 12px "Noto Sans JP", sans-serif';
+      ctx.fillText(tierLabels[i], gx + i * segW + segW / 2, gy + gh + 15);
+    }
+
+    // Moving needle
     const nx = gx + gw * state.oscCharge;
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(nx - 3, gy - 5, 6, gh + 10);
+    ctx.fillRect(nx - 3.5, gy - 6, 7, gh + 12);
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2;
-    ctx.strokeRect(nx - 3, gy - 5, 6, gh + 10);
+    ctx.strokeRect(nx - 3.5, gy - 6, 7, gh + 12);
 
     ctx.restore();
   }
@@ -480,10 +527,10 @@ export class TacticalRenderer {
       ctx.lineTo(sx, sy - 34);
       ctx.stroke();
 
-      const bw = 150;
+      const bw = 156;
       const bh = 16;
       const bx = sx - bw / 2;
-      const by = sy - 200;
+      const by = sy - 205;
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(bx - 6, by - 22, bw + 12, bh + 30);
       ctx.strokeStyle = '#ff4655';
@@ -593,7 +640,6 @@ export class TacticalRenderer {
     const jitterX = state.phase === 'planting' ? Math.sin(performance.now() * 0.06) * 2.8 : 0;
     const runHop = state.sovaRunning ? Math.abs(Math.sin(performance.now() * 0.025)) * 18 : 0;
 
-    // Hide speech bubble during active aim/charge gauges so gauges stay ultra clean & readable
     const showSpeech =
       state.phase === 'planting' ||
       state.phase === 'ready' ||
@@ -605,7 +651,7 @@ export class TacticalRenderer {
       sprite,
       state.sovaX + jitterX,
       state.sovaY,
-      isCrouching ? 156 : 172, // MUCH BIGGER SOVA!
+      isCrouching ? 160 : 176,
       state.sovaFacing === -1,
       state.sovaAlive,
       state.sovaRagdoll,
@@ -617,26 +663,6 @@ export class TacticalRenderer {
       '#38bdf8',
       showSpeech ? state.sovaSpeech : '',
       isCrouching
-    );
-  }
-
-  private drawAlly(ctx: CanvasRenderingContext2D, state: SimState, assets: GameAssets) {
-    this.drawSpriteCharacter(
-      ctx,
-      assets.ally,
-      state.allyX,
-      state.allyY,
-      160,
-      false,
-      state.allyAlive,
-      state.allyRagdoll,
-      0,
-      1.0,
-      '味方(セージ)',
-      state.allyHp,
-      85,
-      '#34d399',
-      state.allySpeech
     );
   }
 
@@ -658,7 +684,7 @@ export class TacticalRenderer {
       assets.brimstone,
       state.brimX,
       state.brimY,
-      168,
+      172,
       false,
       state.brimAlive,
       state.brimRagdoll,
@@ -671,7 +697,6 @@ export class TacticalRenderer {
       state.brimSpeech
     );
 
-    // Muzzle flash when Brimstone shoots Sova!
     if (state.brimMuzzleFlash > 0.05) {
       ctx.save();
       ctx.fillStyle = `rgba(254, 240, 138, ${state.brimMuzzleFlash})`;
@@ -816,18 +841,17 @@ export class TacticalRenderer {
     // Offscreen high-altitude arrow trackers
     for (const arrow of state.arrows) {
       if (!arrow.active) continue;
-      // Project world position to screen space
       const sx = (arrow.x - state.camX) * state.camZoom + WORLD_W / 2;
       const sy = (arrow.y - state.camY) * state.camZoom + WORLD_H / 2;
       if (sy < 18) {
         const color = arrow.index === 1 ? '#38bdf8' : '#facc15';
         const altM = Math.max(1, Math.round((18 - sy) / 14));
-        const cx = Math.max(66, Math.min(WORLD_W - 66, sx));
+        const cx = Math.max(70, Math.min(WORLD_W - 70, sx));
         ctx.fillStyle = '#0f172a';
-        ctx.fillRect(cx - 56, 12, 112, 28);
+        ctx.fillRect(cx - 58, 12, 116, 28);
         ctx.strokeStyle = color;
         ctx.lineWidth = 2.5;
-        ctx.strokeRect(cx - 56, 12, 112, 28);
+        ctx.strokeRect(cx - 58, 12, 116, 28);
         ctx.fillStyle = color;
         ctx.font = '900 13px "Noto Sans JP", sans-serif';
         ctx.textAlign = 'center';
@@ -835,14 +859,29 @@ export class TacticalRenderer {
       }
     }
 
-    // Brimstone Approach Countdown Danger Banner (during aiming phases!)
+    // Offscreen Ally Scream Bubble on left edge if hit by friendly fire!
+    if (state.allySpeech) {
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(16, WORLD_H - 135, 340, 42);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.5;
+      ctx.strokeRect(16, WORLD_H - 135, 340, 42);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 14px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`← 味方: ${state.allySpeech}`, 28, WORLD_H - 109);
+    }
+
+    // Brimstone Approach Countdown (during aiming phases)
     if (
+      state.phase === 'bounce1' ||
       state.phase === 'aim1' ||
       state.phase === 'charge1' ||
+      state.phase === 'bounce2' ||
       state.phase === 'aim2' ||
       state.phase === 'charge2'
     ) {
-      const urgent = state.brimCountdown < 3.0;
+      const urgent = state.brimCountdown < 3.2;
       const bx = WORLD_W / 2 - 175;
       const by = 12;
       ctx.fillStyle = urgent ? 'rgba(220, 38, 38, 0.94)' : 'rgba(15, 23, 42, 0.9)';
@@ -855,7 +894,7 @@ export class TacticalRenderer {
       ctx.font = '900 15px "Noto Sans JP", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(
-        `ブリムストーン到着まで あと ${state.brimCountdown.toFixed(1)}秒!!`,
+        `ブリムストーン到着まで あと ${state.brimCountdown.toFixed(1)}秒`,
         WORLD_W / 2,
         by + 25
       );

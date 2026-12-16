@@ -3,7 +3,6 @@ import { GameAssets, loadGameAssets } from './game/assets';
 import { TacticalRenderer } from './game/renderer';
 import { ShockDartSimulation } from './game/simulation';
 import { ALL_OUTCOME_IDS, OUTCOMES } from './game/stages';
-import { BounceCount } from './game/types';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const outcomeCountEl = document.getElementById('outcome-count')!;
@@ -11,9 +10,6 @@ const outcomeCountEl = document.getElementById('outcome-count')!;
 const btnMain = document.getElementById('btn-main')!;
 const mainBtnLabel = document.getElementById('main-btn-label')!;
 const mainBtnSub = document.getElementById('main-btn-sub')!;
-const step1Pill = document.getElementById('step-1')!;
-const step2Pill = document.getElementById('step-2')!;
-const btnGhost = document.getElementById('btn-ghost')!;
 
 // Result modal
 const resultModal = document.getElementById('result-modal')!;
@@ -55,34 +51,10 @@ function syncUI() {
 
   outcomeCountEl.textContent = `${s.discoveredOutcomes.length}/${ALL_OUTCOME_IDS.length}`;
 
-  // Stage buttons
   document.querySelectorAll<HTMLButtonElement>('.stage-btn').forEach((btn) => {
     btn.classList.toggle('active', Number(btn.dataset.stage) === s.stageIndex);
   });
 
-  // Bounce buttons (0 / 1 / 2)
-  document.querySelectorAll<HTMLButtonElement>('.bounce-btn').forEach((btn) => {
-    btn.classList.toggle('active', Number(btn.dataset.bounce) === s.selectedBounce);
-  });
-
-  // Ghost toggle
-  btnGhost.classList.toggle('active', s.showLastGhost);
-  btnGhost.textContent = s.showLastGhost ? '軌跡: ON' : '軌跡: OFF';
-
-  // Step pills
-  step1Pill.className = 'step-pill';
-  step2Pill.className = 'step-pill';
-  if (s.phase === 'aim1' || s.phase === 'charge1') {
-    step1Pill.classList.add('active-1');
-  } else if (s.phase === 'aim2' || s.phase === 'charge2') {
-    step1Pill.classList.add('done');
-    step2Pill.classList.add('active-2');
-  } else if (s.phase === 'watch' || s.phase === 'result') {
-    step1Pill.classList.add('done');
-    step2Pill.classList.add('done');
-  }
-
-  // Giant Main Button State!
   btnMain.className = `main-action-btn state-${s.phase}`;
   switch (s.phase) {
     case 'planting':
@@ -91,23 +63,31 @@ function syncUI() {
       break;
     case 'ready':
       mainBtnLabel.textContent = 'ゲームスタート!!';
-      mainBtnSub.textContent = '押すと1発目の線が動き出すぞ！';
+      mainBtnSub.textContent = 'まずは1発目のバウンス数を決めろ！';
+      break;
+    case 'bounce1':
+      mainBtnLabel.textContent = 'ストップ!! (バウンス数)';
+      mainBtnSub.textContent = '1発目のバウンス 0 / 1 / 2 を止めろ！';
       break;
     case 'aim1':
-      mainBtnLabel.textContent = 'ストップ!! (1発目の向き)';
-      mainBtnSub.textContent = '狙いたい角度で押せ！';
+      mainBtnLabel.textContent = 'ストップ!! (向き)';
+      mainBtnSub.textContent = '1発目の角度を止めろ！';
       break;
     case 'charge1':
-      mainBtnLabel.textContent = 'ストップ!! (1発目を発射!!)';
-      mainBtnSub.textContent = 'チャージゲージを止めて発射！';
+      mainBtnLabel.textContent = 'ストップ!! (チャージ発射!!)';
+      mainBtnSub.textContent = '3段階ゲージの狙った所で押せ！';
+      break;
+    case 'bounce2':
+      mainBtnLabel.textContent = 'ストップ!! (2発目バウンス・速!!)';
+      mainBtnSub.textContent = '急げ!! 1発目が空を飛んでるぞ！';
       break;
     case 'aim2':
-      mainBtnLabel.textContent = 'ストップ!! (2発目の向き・速い!!)';
-      mainBtnSub.textContent = 'モタモタすると1発目が降ってくるぞ！';
+      mainBtnLabel.textContent = 'ストップ!! (2発目の向き・速!!)';
+      mainBtnSub.textContent = 'モタモタすると自爆orブリムに撃たれる！';
       break;
     case 'charge2':
       mainBtnLabel.textContent = 'ストップ!! (2発目発射＆逃走!!)';
-      mainBtnSub.textContent = '撃ち終わったら即ｽﾀｺﾗ退避！';
+      mainBtnSub.textContent = '撃った瞬間にｽﾀｺﾗ退避！';
       break;
     case 'watch':
     case 'result':
@@ -133,11 +113,10 @@ function showResultModal() {
   for (const a of s.arrows) {
     const box = document.createElement('div');
     box.className = 'shot-report-box';
-    const chgPct = Math.round(a.chargeRatio * 100);
     const hitLabel = !a.launched
       ? '撃つ前にやられた…'
       : a.damageDealtBrim > 0
-      ? `ブリムに ${a.damageDealtBrim} DMG!! (${a.angleDeg}°/C${chgPct}%/B${a.bouncesInitial})`
+      ? `ブリムに ${a.damageDealtBrim} DMG!! (${a.angleDeg}° / CHG${a.chargeTier} / B${a.bouncesInitial})`
       : a.damageDealtAlly > 0
       ? `味方に ${a.damageDealtAlly} DMG誤爆!!`
       : a.damageDealtSelf > 0
@@ -146,7 +125,7 @@ function showResultModal() {
       ? `スパイク上着弾（敵不在 ${a.explodeTime.toFixed(1)}s）`
       : a.hitTarget === 'out_of_bounds'
       ? '宇宙へ飛翔'
-      : `外れ (${a.angleDeg}°/C${chgPct}%/反射${a.bouncesUsed}回)`;
+      : `外れ (${a.angleDeg}° / CHG${a.chargeTier} / 反射${a.bouncesUsed}回)`;
     const color = a.index === 1 ? '#38bdf8' : '#facc15';
     box.innerHTML = `<strong style="color:${color}">ショックダーツ ${a.index}発目</strong><span>${hitLabel}</span>`;
     shotReportGrid.appendChild(box);
@@ -202,7 +181,6 @@ function handleMainTrigger() {
   syncUI();
 }
 
-// Button & Canvas & Keyboard inputs!
 btnMain.addEventListener('click', handleMainTrigger);
 canvas.addEventListener('click', handleMainTrigger);
 
@@ -210,9 +188,6 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code === 'Enter') {
     e.preventDefault();
     handleMainTrigger();
-  } else if (e.key === '0' || e.key === '1' || e.key === '2') {
-    sim.setBounce(Number(e.key) as BounceCount);
-    syncUI();
   }
 });
 
@@ -223,18 +198,6 @@ document.querySelectorAll<HTMLButtonElement>('.stage-btn').forEach((btn) => {
     sim.selectStage(Number(btn.dataset.stage));
     syncUI();
   });
-});
-
-document.querySelectorAll<HTMLButtonElement>('.bounce-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    sim.setBounce(Number(btn.dataset.bounce) as BounceCount);
-    syncUI();
-  });
-});
-
-btnGhost.addEventListener('click', () => {
-  sim.state.showLastGhost = !sim.state.showLastGhost;
-  syncUI();
 });
 
 btnRetry.addEventListener('click', () => {

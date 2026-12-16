@@ -1,14 +1,21 @@
-import { OutcomeId, OutcomeRecord, StageConfig } from './types';
+import { ChargeTier, OutcomeId, OutcomeRecord, StageConfig } from './types';
 
 export const WORLD_W = 1280;
 export const WORLD_H = 720;
 export const GROUND_Y = 605;
-export const GRAVITY = 520;
+export const GRAVITY = 360;
 
-export const MIN_SPEED = 420;
-export const MAX_SPEED = 1280;
+// 3 clear charge tiers:
+// Tier 1: ~3.0s hang time (self-shock danger if waiting!)
+// Tier 2: ~5.5s hang time (2nd shot sync!)
+// Tier 3: ~7.5s hang time (1st shot high arc!)
+export const CHARGE_TIER_SPEEDS: Record<ChargeTier, number> = {
+  1: 540,
+  2: 990,
+  3: 1350,
+};
 
-export const SHOCK_BLAST_RADIUS = 116;
+export const SHOCK_BLAST_RADIUS = 136;
 export const SHOCK_MAX_DAMAGE = 90;
 
 export const PLANT_QUOTES = [
@@ -26,17 +33,17 @@ export const STAGES: StageConfig[] = [
     difficulty: 'ふつう',
     windAccelX: 0,
     spikeX: 650,
-    allyX: 145,
-    retreatX: 270,
-    brimSpawnX: 1210,
-    brimApproachTime: 5.4,
-    defuseDuration: 4.6,
+    allyX: 165,
+    retreatX: 195,
+    brimSpawnX: 1230,
+    brimApproachTime: 9.2,
+    defuseDuration: 5.0,
     skyTint: 'rgba(255, 245, 220, 0.05)',
     obstacles: [
       {
         id: 'gen_box',
         label: 'ジェネレーター',
-        x: 430,
+        x: 410,
         y: 470,
         w: 92,
         h: 135,
@@ -47,7 +54,7 @@ export const STAGES: StageConfig[] = [
       {
         id: 'right_wall',
         label: 'ヘヴン壁',
-        x: 980,
+        x: 985,
         y: 195,
         w: 44,
         h: 255,
@@ -64,18 +71,18 @@ export const STAGES: StageConfig[] = [
     difficulty: 'ムズい',
     windAccelX: 0,
     spikeX: 665,
-    allyX: 140,
-    retreatX: 265,
-    brimSpawnX: 1210,
-    brimApproachTime: 5.2,
-    defuseDuration: 4.5,
+    allyX: 160,
+    retreatX: 195,
+    brimSpawnX: 1230,
+    brimApproachTime: 8.8,
+    defuseDuration: 5.0,
     skyTint: 'rgba(255, 190, 100, 0.13)',
     obstacles: [
       {
         id: 'roof_slab',
         label: '低い屋根 (バウンス!)',
         x: 510,
-        y: 105,
+        y: 115,
         w: 315,
         h: 34,
         color: '#5a3e28',
@@ -85,7 +92,7 @@ export const STAGES: StageConfig[] = [
       {
         id: 'truck_box',
         label: 'トラック',
-        x: 415,
+        x: 400,
         y: 470,
         w: 110,
         h: 135,
@@ -96,7 +103,7 @@ export const STAGES: StageConfig[] = [
       {
         id: 'lamps_wall',
         label: 'ランプ壁',
-        x: 980,
+        x: 985,
         y: 165,
         w: 42,
         h: 270,
@@ -109,21 +116,21 @@ export const STAGES: StageConfig[] = [
   {
     id: 'haven_c',
     name: 'ヘイヴン Cサイト',
-    subtitle: '強風＆ブリム爆速接近',
+    subtitle: '強風＆ブリム接近',
     difficulty: '鬼畜',
-    windAccelX: -62,
+    windAccelX: -48,
     spikeX: 665,
-    allyX: 185,
-    retreatX: 305,
-    brimSpawnX: 1210,
-    brimApproachTime: 4.8,
-    defuseDuration: 4.2,
+    allyX: 205,
+    retreatX: 215,
+    brimSpawnX: 1230,
+    brimApproachTime: 8.2,
+    defuseDuration: 4.8,
     skyTint: 'rgba(100, 170, 240, 0.12)',
     obstacles: [
       {
         id: 'c_box',
         label: 'デフォルト箱',
-        x: 455,
+        x: 425,
         y: 470,
         w: 90,
         h: 135,
@@ -134,7 +141,7 @@ export const STAGES: StageConfig[] = [
       {
         id: 'back_wall',
         label: 'Cバック壁',
-        x: 975,
+        x: 985,
         y: 170,
         w: 44,
         h: 280,
@@ -179,7 +186,7 @@ export const OUTCOMES: Record<OutcomeId, OutcomeRecord> = {
     chatLines: [
       { sender: 'ブリムストーン', team: 'enemy', text: 'お前スパイクの上で何ボサッと空見上げとるんじゃ!! ズドン!!' },
       { sender: '味方(セージ)', team: 'ally', text: '弓しまって銃撃てやwwww' },
-      { sender: 'ソーヴァ(自分)', team: 'ally', text: 'いや2発目の線が速すぎてさぁ…' },
+      { sender: 'ソーヴァ(自分)', team: 'ally', text: 'いや2発目のメーター速すぎてさぁ…' },
     ],
   },
   self_shock: {
@@ -225,7 +232,7 @@ export const OUTCOMES: Record<OutcomeId, OutcomeRecord> = {
     subtitle: 'ブリムストーンが到着する前にスパイクの上で爆発完了。おじさんは余裕で解除した！',
     chatLines: [
       { sender: 'ブリムストーン', team: 'enemy', text: 'おっ派手な花火じゃな！終わったか？じゃあ解除するわいw' },
-      { sender: '味方(セージ)', team: 'ally', text: 'もっと高チャージで高く撃って滞空時間かせごう！' },
+      { sender: '味方(セージ)', team: 'ally', text: 'もっと高チャージ（3段階目）で高く撃って滞空時間かせごう！' },
     ],
   },
   too_late_defused: {

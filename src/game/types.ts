@@ -1,4 +1,5 @@
 export type BounceCount = 0 | 1 | 2;
+export type ChargeTier = 1 | 2 | 3;
 
 export interface RectObstacle {
   id: string;
@@ -22,7 +23,7 @@ export interface StageConfig {
   allyX: number;
   retreatX: number;
   brimSpawnX: number;
-  brimApproachTime: number; // seconds from game start until Brimstone reaches spike
+  brimApproachTime: number;
   defuseDuration: number;
   obstacles: RectObstacle[];
   skyTint: string;
@@ -35,7 +36,7 @@ export interface ArrowEntity {
   exploded: boolean;
   launchTime: number;
   angleDeg: number;
-  chargeRatio: number; // 0..1 continuous!
+  chargeTier: ChargeTier;
   bouncesInitial: BounceCount;
   x: number;
   y: number;
@@ -86,8 +87,10 @@ export interface OutcomeRecord {
 export type SimPhase =
   | 'planting'
   | 'ready'
+  | 'bounce1'
   | 'aim1'
   | 'charge1'
+  | 'bounce2'
   | 'aim2'
   | 'charge2'
   | 'watch'
@@ -117,30 +120,32 @@ export interface SimState {
   phase: SimPhase;
   stageIndex: number;
 
-  // Player's live timing controls
-  selectedBounce: BounceCount;
-  oscAngleDeg: number;    // oscillating aim angle (22..158)
+  // Meter-driven timing states (all controlled by single Stop button!)
+  oscBounce: number;       // 0..1 mapped to 0 / 1 / 2
+  oscBounceDir: 1 | -1;
+  lockedBounce1: BounceCount;
+  lockedBounce2: BounceCount;
+
+  oscAngleDeg: number;     // 24..156
   oscAngleDir: 1 | -1;
   lockedAngle1: number;
   lockedAngle2: number;
-  oscCharge: number;      // oscillating charge gauge (0..1)
-  oscChargeDir: 1 | -1;
-  showLastGhost: boolean;
 
-  // Camera framing (zooms in on Sova at start so ONLY Sova is visible!)
+  oscCharge: number;       // 0..1 mapped to 3 tiers (1 / 2 / 3)
+  oscChargeDir: 1 | -1;
+
+  // Fixed close-up camera on Sova / Spike (never zooms out!)
   camX: number;
   camY: number;
   camZoom: number;
 
-  // Planting & comic dialogue
   plantProgress: number;
   sovaSpeech: string;
   allySpeech: string;
   brimSpeech: string;
 
-  // Live simulation time (starts ticking on Game Start!)
   elapsed: number;
-  brimCountdown: number; // seconds until Brimstone reaches spike
+  brimCountdown: number;
 
   // Characters
   sovaX: number;
@@ -172,7 +177,6 @@ export interface SimState {
   spikeExploded: boolean;
 
   arrows: [ArrowEntity, ArrowEntity];
-  lastGhostTrails: Array<Array<{ x: number; y: number }>>;
   killFeed: KillFeedEntry[];
   dustPuffs: DustPuff[];
   floatingTexts: Array<{
