@@ -1,8 +1,15 @@
 import {
+  ALLY_BRAWL_SHOUTS,
+  ALLY_SPRAY_SHOUTS,
+  BRAWL_KILL_TIMELINE,
+  BRIM_DEFUSE_SHOUTS,
+  BRIM_ENTER_TIME,
   BRIM_MAX_WAIT_TIME,
   CHARGE_TIER_SPEEDS,
   DEFUSE_DURATION,
+  ENEMY_BRAWL_SHOUTS,
   GRAVITY,
+  GROUND_BOUNCE_RESTITUTION,
   GROUND_Y,
   PLANT_QUOTES,
   RIGHT_WALL_X,
@@ -21,7 +28,7 @@ import {
   SimState,
 } from './types';
 
-const SAVE_KEY = 'sova_shock_dart_save_v5';
+const SAVE_KEY = 'sova_shock_dart_save_v6';
 
 interface SavedProgress {
   discoveredOutcomes: OutcomeId[];
@@ -48,8 +55,15 @@ export function meterToChargeTier(val: number): ChargeTier {
 export class ShockDartSimulation {
   public state: SimState;
   private nextKillId = 1;
+  private nextShoutId = 1;
   private resultDelayTimer = 0;
   private dustTimer = 0;
+  private brawlKillIndex = 0;
+  private shoutTimer = 0;
+  private nextShoutTeam: 'ally' | 'enemy' = 'ally';
+  private sprayTimer = 0;
+  private brimTauntTimer = 0;
+  private smokeWaitTimer = 0;
 
   constructor() {
     const saved = this.loadSave();
@@ -58,7 +72,7 @@ export class ShockDartSimulation {
 
   private loadSave(): SavedProgress {
     try {
-      const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem('sova_shock_dart_save_v4');
+      const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem('sova_shock_dart_save_v5');
       if (raw) {
         const p = JSON.parse(raw) as Partial<SavedProgress>;
         return {
@@ -121,6 +135,15 @@ export class ShockDartSimulation {
   private createInitialState(saved: SavedProgress): SimState {
     return {
       phase: 'planting',
+
+      allyAliveCount: 5,
+      enemyAliveCount: 5,
+      shouts: [],
+      tracers: [],
+
+      smokeActive: false,
+      smokeRadius: 0,
+      smokeMaxRadius: 158,
 
       oscBounce: 0.1,
       oscBounceDir: 1,
@@ -193,6 +216,12 @@ export class ShockDartSimulation {
     };
     this.state = this.createInitialState(saved);
     this.resultDelayTimer = 0;
+    this.brawlKillIndex = 0;
+    this.shoutTimer = 0.25;
+    this.nextShoutTeam = 'ally';
+    this.sprayTimer = 0;
+    this.brimTauntTimer = 0;
+    this.smokeWaitTimer = 0;
   }
 
   public pressMainButton() {
@@ -214,6 +243,9 @@ export class ShockDartSimulation {
       s.oscBounce = 0.05;
       s.oscBounceDir = 1;
       s.comicFlash = 0.22;
+      this.brawlKillIndex = 0;
+      this.shoutTimer = 0.2;
+      this.nextShoutTeam = 'ally';
       this.persistSave();
       return;
     }
@@ -239,7 +271,7 @@ export class ShockDartSimulation {
     if (s.phase === 'charge1') {
       const tier = meterToChargeTier(s.oscCharge);
       this.launchArrow(s.arrows[0], s.lockedAngle1, tier, s.lockedBounce1);
-      // Immediately enter FAST Shot #2!
+      // Immediately start faster Shot #2!
       s.phase = 'bounce2';
       s.oscBounce = 0.95;
       s.oscBounceDir = -1;
@@ -314,6 +346,22 @@ export class ShockDartSimulation {
     this.state.floatingTexts.push({ x, y, text, color, size, life: 0, maxLife: 1.5 });
   }
 
+  private spawnShout(text: string, team: 'ally' | 'enemy', y?: number) {
+    this.state.shouts.push({
+      id: this.nextShoutId++,
+      text,
+      team,
+      y: y ?? 410 + Math.random() * 195,
+      life: 0,
+      maxLife: 1.55,
+    });
+    if (this.state.shouts.length > 7) this.state.shouts.shift();
+  }
+
+  private spawnTracer(x1: number, y1: number, x2: number, y2: number, color = '#fde047') {
+    this.state.tracers.push({ x1, y1, x2, y2, color, life: 0, maxLife: 0.16 });
+  }
+
   private spawnDustBurst(x: number, y: number, count: number, color = '#f1f5f9') {
     for (let i = 0; i < count; i++) {
       this.state.dustPuffs.push({
@@ -329,16 +377,26 @@ export class ShockDartSimulation {
     }
   }
 
-  private pushKillFeed(killer: string, victim: string, isTeamKill: boolean, isSelf: boolean) {
+  private pushKillFeed(
+    killer: string,
+    killerTeam: 'ally' | 'enemy',
+    victim: string,
+    victimTeam: 'ally' | 'enemy',
+    isTeamKill = false,
+    isSelf = false
+  ) {
     const entry: KillFeedEntry = {
       id: this.nextKillId++,
       killer,
+      killerTeam,
       victim,
+      victimTeam,
       isTeamKill,
       isSelf,
       time: this.state.elapsed,
     };
     this.state.killFeed.unshift(entry);
+    if (this.state.killFeed.length > 5) this.state.killFeed.pop();
   }
 
   private triggerRagdoll(r: RagdollState, dirX: number) {
@@ -378,13 +436,27 @@ export class ShockDartSimulation {
     if (s.comicFlash > 0) s.comicFlash = Math.max(0, s.comicFlash - clampedDt * 1.4);
     if (s.brimMuzzleFlash > 0) s.brimMuzzleFlash = Math.max(0, s.brimMuzzleFlash - clampedDt * 3.5);
 
+    // Update smoke bloom expansion
+    if (s.smokeActive && s.smokeRadius < s.smokeMaxRadius) {
+      s.smokeRadius = Math.min(s.smokeMaxRadius, s.smokeRadius + 420 * clampedDt);
+    }
+
+    // Update shouts, tracers, floating texts, dust
+    for (let i = s.shouts.length - 1; i >= 0; i--) {
+      s.shouts[i].life += clampedDt;
+      s.shouts[i].y -= 14 * clampedDt;
+      if (s.shouts[i].life >= s.shouts[i].maxLife) s.shouts.splice(i, 1);
+    }
+    for (let i = s.tracers.length - 1; i >= 0; i--) {
+      s.tracers[i].life += clampedDt;
+      if (s.tracers[i].life >= s.tracers[i].maxLife) s.tracers.splice(i, 1);
+    }
     for (let i = s.floatingTexts.length - 1; i >= 0; i--) {
       const ft = s.floatingTexts[i];
       ft.life += clampedDt;
       ft.y -= 32 * clampedDt;
       if (ft.life >= ft.maxLife) s.floatingTexts.splice(i, 1);
     }
-
     for (let i = s.dustPuffs.length - 1; i >= 0; i--) {
       const p = s.dustPuffs[i];
       p.life += clampedDt;
@@ -432,9 +504,47 @@ export class ShockDartSimulation {
     s.elapsed += clampedDt;
     s.brimCountdown = Math.max(0, s.brimLimitTime - s.elapsed);
 
-    // Meter oscillations (Shot #2 is noticeably faster!)
+    // 2a. Offscreen 5v5 -> 3v1 Brawl! (Blue & Red alternating yells + Kill Feed!)
+    while (
+      this.brawlKillIndex < BRAWL_KILL_TIMELINE.length &&
+      s.elapsed >= BRAWL_KILL_TIMELINE[this.brawlKillIndex].time
+    ) {
+      const k = BRAWL_KILL_TIMELINE[this.brawlKillIndex++];
+      this.pushKillFeed(k.killer, k.killerTeam, k.victim, k.victimTeam);
+      if (k.victimTeam === 'ally') {
+        s.allyAliveCount = Math.max(1, s.allyAliveCount - 1);
+      } else {
+        s.enemyAliveCount = Math.max(1, s.enemyAliveCount - 1);
+      }
+      // Gunfire tracer flash across background during kill!
+      const y = 520 + Math.random() * 140;
+      if (k.killerTeam === 'ally') {
+        this.spawnTracer(0, y, 220 + Math.random() * 180, y + (Math.random() - 0.5) * 40, '#60a5fa');
+      } else {
+        this.spawnTracer(WORLD_W, y, 160 + Math.random() * 180, y + (Math.random() - 0.5) * 40, '#f87171');
+      }
+    }
+
+    // Alternating offscreen voices while the 5v5 brawl is happening (until 3v1 at ~11s)
+    if (s.elapsed < BRIM_ENTER_TIME && s.brimState === 'waiting') {
+      this.shoutTimer -= clampedDt;
+      if (this.shoutTimer <= 0) {
+        this.shoutTimer = 0.95 + Math.random() * 0.45;
+        if (this.nextShoutTeam === 'ally') {
+          const line = ALLY_BRAWL_SHOUTS[Math.floor(Math.random() * ALLY_BRAWL_SHOUTS.length)];
+          this.spawnShout(line, 'ally');
+          this.nextShoutTeam = 'enemy';
+        } else {
+          const line = ENEMY_BRAWL_SHOUTS[Math.floor(Math.random() * ENEMY_BRAWL_SHOUTS.length)];
+          this.spawnShout(line, 'enemy');
+          this.nextShoutTeam = 'ally';
+        }
+      }
+    }
+
+    // 2b. Meter oscillations (tuned so 1st=2bounce FULL & 2nd=1bounce FULL feel super good!)
     if (s.phase === 'bounce1') {
-      s.oscBounce += s.oscBounceDir * 1.05 * clampedDt;
+      s.oscBounce += s.oscBounceDir * 1.15 * clampedDt;
       if (s.oscBounce >= 1) {
         s.oscBounce = 1;
         s.oscBounceDir = -1;
@@ -443,7 +553,7 @@ export class ShockDartSimulation {
         s.oscBounceDir = 1;
       }
     } else if (s.phase === 'aim1') {
-      s.oscAngleDeg += s.oscAngleDir * 98 * clampedDt;
+      s.oscAngleDeg += s.oscAngleDir * 100 * clampedDt;
       if (s.oscAngleDeg >= 152) {
         s.oscAngleDeg = 152;
         s.oscAngleDir = -1;
@@ -452,7 +562,7 @@ export class ShockDartSimulation {
         s.oscAngleDir = 1;
       }
     } else if (s.phase === 'charge1') {
-      s.oscCharge += s.oscChargeDir * 1.15 * clampedDt;
+      s.oscCharge += s.oscChargeDir * 1.2 * clampedDt;
       if (s.oscCharge >= 1) {
         s.oscCharge = 1;
         s.oscChargeDir = -1;
@@ -461,7 +571,7 @@ export class ShockDartSimulation {
         s.oscChargeDir = 1;
       }
     } else if (s.phase === 'bounce2') {
-      s.oscBounce += s.oscBounceDir * 1.85 * clampedDt;
+      s.oscBounce += s.oscBounceDir * 1.65 * clampedDt;
       if (s.oscBounce >= 1) {
         s.oscBounce = 1;
         s.oscBounceDir = -1;
@@ -470,7 +580,7 @@ export class ShockDartSimulation {
         s.oscBounceDir = 1;
       }
     } else if (s.phase === 'aim2') {
-      s.oscAngleDeg += s.oscAngleDir * 188 * clampedDt;
+      s.oscAngleDeg += s.oscAngleDir * 165 * clampedDt;
       if (s.oscAngleDeg >= 152) {
         s.oscAngleDeg = 152;
         s.oscAngleDir = -1;
@@ -479,7 +589,7 @@ export class ShockDartSimulation {
         s.oscAngleDir = 1;
       }
     } else if (s.phase === 'charge2') {
-      s.oscCharge += s.oscChargeDir * 1.85 * clampedDt;
+      s.oscCharge += s.oscChargeDir * 1.65 * clampedDt;
       if (s.oscCharge >= 1) {
         s.oscCharge = 1;
         s.oscChargeDir = -1;
@@ -489,7 +599,7 @@ export class ShockDartSimulation {
       }
     }
 
-    // 3. Sova dashes offscreen to the left after Shot #2 (camera stays fixed on Spike!)
+    // 3. Sova dashes offscreen left after Shot #2
     if (s.phase === 'watch' && s.sovaAlive) {
       if (s.sovaX > -170) {
         s.sovaFacing = -1;
@@ -505,52 +615,88 @@ export class ShockDartSimulation {
       }
     }
 
-    // 4. Brimstone entry logic:
-    // - While aiming: generous 18.0s wait limit (starts walking in at 16.5s to shoot Sova if still there!)
-    // - Once Sova fires Shot #2 & retreats ('watch'): Brimstone promptly rushes in 0.9s later so there's zero boring wait!
+    // 4. Brimstone entry -> Smoke on Spike -> Defuse + Ally Offscreen Spray!
+    // - Once 5v5 settles into 3v1 (t >= BRIM_ENTER_TIME = 11.2s) AND Sova already retreated -> Brim enters!
+    // - If Sova waits WAY too long (t >= BRIM_MAX_WAIT_TIME - 1.5s = 22.5s) -> Brim barges in & shoots Sova!
     const defuseSpotX = SPIKE_X + 56;
-    const brimEnterTime =
-      s.phase === 'watch'
-        ? Math.min(s.brimLimitTime - 1.5, s.watchStartElapsed + 0.85)
-        : s.brimLimitTime - 1.5;
+    const readyForBrim =
+      (s.phase === 'watch' && s.elapsed >= BRIM_ENTER_TIME) ||
+      s.elapsed >= s.brimLimitTime - 1.5;
 
     if (s.brimAlive) {
-      if (s.brimState === 'waiting' && s.elapsed >= brimEnterTime) {
+      if (s.brimState === 'waiting' && readyForBrim) {
         s.brimState = 'running';
-        s.brimSpeech = 'ブリムストーン参上!! 解除すんぞ!!';
+        s.brimSpeech = 'ワシ1人か…モク炊いて解除したるわ!!';
       }
 
       if (s.brimState === 'running') {
         s.brimX -= 255 * clampedDt;
 
-        // Still standing on spike aiming when Brimstone walks in -> BRIMSTONE SHOOTS SOVA!
         const sovaStillOnSite = s.sovaAlive && s.phase !== 'watch' && s.sovaX > 80;
-
         if (sovaStillOnSite && s.brimX <= SPIKE_X + 175) {
           s.brimState = 'shooting_sova';
           s.brimMuzzleFlash = 1.0;
-          s.brimSpeech = 'そこで何モタモタしてんじゃ!! ズドン!!';
+          s.brimSpeech = 'いつまで空見上げとるんじゃゴルァ!! ズドン!!';
           s.sovaAlive = false;
           s.sovaHp = 0;
+          s.allyAliveCount = Math.max(0, s.allyAliveCount - 1);
           s.sovaSpeech = 'ギャアアア!! まだ狙ってたのに!!';
           s.screenShake = 18;
           s.comicFlash = 0.35;
           this.triggerRagdoll(s.sovaRagdoll, -1);
           this.spawnDustBurst(s.sovaX, GROUND_Y - 100, 12, '#ff4655');
           this.addFloatingText(s.sovaX, GROUND_Y - 250, 'ズドォォン!! 蜂の巣!!', '#ff4655', 28);
-          this.pushKillFeed('ブリムストーン', 'ソーヴァ(待ちすぎ)', false, false);
+          this.pushKillFeed('ブリムストーン', 'enemy', 'ソーヴァ', 'ally');
           s.phase = 'watch';
         } else if (s.brimX <= defuseSpotX) {
           s.brimX = defuseSpotX;
+          s.brimState = 'smoking';
+          this.smokeWaitTimer = 0.45;
+          s.smokeActive = true;
+          s.smokeRadius = 15;
+          s.brimSpeech = 'スモーク投下!! (モワァァ)';
+          this.addFloatingText(SPIKE_X, GROUND_Y - 220, 'モク投下!!', '#fb923c', 26);
+        }
+      } else if (s.brimState === 'smoking') {
+        this.smokeWaitTimer -= clampedDt;
+        if (this.smokeWaitTimer <= 0) {
           s.brimState = 'defusing';
-          s.brimSpeech = 'ピーーッ…どうせ空撃ち外れるわいw';
+          s.brimSpeech = '当たるかゴルァ!!';
+          this.sprayTimer = 0.2;
+          this.brimTauntTimer = 1.3;
         }
       } else if (s.brimState === 'defusing') {
         s.defuseProgress = Math.min(1, s.defuseProgress + clampedDt / DEFUSE_DURATION);
+
+        // Allies offscreen left wildly spraying bullets into the smoke & yelling "ゴルァ当たれゴルァ!!"
+        if (s.allyAlive) {
+          this.sprayTimer -= clampedDt;
+          if (this.sprayTimer <= 0) {
+            this.sprayTimer = 0.32 + Math.random() * 0.25;
+            const sy = 560 + Math.random() * 140;
+            const tx = SPIKE_X - 40 + Math.random() * 170;
+            const ty = 540 + Math.random() * 170;
+            this.spawnTracer(0, sy, tx, ty, '#fde047');
+            if (Math.random() < 0.48) {
+              const shout = ALLY_SPRAY_SHOUTS[Math.floor(Math.random() * ALLY_SPRAY_SHOUTS.length)];
+              this.spawnShout(shout, 'ally', 450 + Math.random() * 150);
+            }
+          }
+        }
+
+        // Brimstone taunting from inside the smoke while defusing!
+        this.brimTauntTimer -= clampedDt;
+        if (this.brimTauntTimer <= 0) {
+          this.brimTauntTimer = 1.45;
+          const line = BRIM_DEFUSE_SHOUTS[Math.floor(Math.random() * BRIM_DEFUSE_SHOUTS.length)];
+          s.brimSpeech = line;
+          this.spawnShout(line, 'enemy', 430 + Math.random() * 120);
+        }
+
         if (s.defuseProgress >= 1) {
           s.spikeDefused = true;
           s.brimState = 'celebrating';
-          s.brimSpeech = '解除完了じゃ!! 屈伸シュッシュッw';
+          s.brimSpeech = '解除完了じゃゴルァ!! 屈伸シュッシュッ!!';
           this.addFloatingText(SPIKE_X, GROUND_Y - 260, '解除されたァァ!!', '#ff4655', 30);
         }
       }
@@ -571,7 +717,7 @@ export class ShockDartSimulation {
       s.phase = 'watch';
     }
 
-    // 6. Check round completion
+    // 6. Round completion check
     const a1Done = !s.arrows[0].launched || !s.arrows[0].active;
     const a2Done = !s.arrows[1].launched || !s.arrows[1].active;
     const bothArrowsSettled =
@@ -584,12 +730,11 @@ export class ShockDartSimulation {
       brimKilled ||
       s.spikeDefused ||
       shotByBrim ||
-      (!s.sovaAlive && bothArrowsSettled) ||
-      (s.phase === 'watch' && bothArrowsSettled && s.elapsed > s.watchStartElapsed + 4.5 && s.brimState === 'waiting');
+      (!s.sovaAlive && bothArrowsSettled);
 
     if (roundOver) {
       this.resultDelayTimer += clampedDt;
-      const waitGoal = brimKilled && !bothArrowsSettled ? 1.5 : 1.15;
+      const waitGoal = brimKilled && !bothArrowsSettled ? 1.5 : 1.2;
       if (this.resultDelayTimer >= waitGoal) {
         this.finalizeOutcome();
       }
@@ -604,10 +749,9 @@ export class ShockDartSimulation {
     const last = arrow.trail[arrow.trail.length - 1];
     if (!last || Math.hypot(arrow.x - last.x, arrow.y - last.y) > 8) {
       arrow.trail.push({ x: arrow.x, y: arrow.y });
-      if (arrow.trail.length > 260) arrow.trail.shift();
+      if (arrow.trail.length > 320) arrow.trail.shift();
     }
 
-    // Far out-of-bounds
     if (arrow.x < -1600 || arrow.x > WORLD_W + 400 || arrow.y < -3500) {
       arrow.active = false;
       arrow.exploded = true;
@@ -618,7 +762,7 @@ export class ShockDartSimulation {
       return;
     }
 
-    // Right sandstone wall bounce (x >= RIGHT_WALL_X, y >= 220)
+    // Right sandstone wall bounce
     if (arrow.x >= RIGHT_WALL_X && arrow.y >= 220 && arrow.y < GROUND_Y) {
       arrow.x = RIGHT_WALL_X - 2;
       if (arrow.bouncesLeft > 0) {
@@ -633,15 +777,21 @@ export class ShockDartSimulation {
       return;
     }
 
-    // Ground collision
+    // Ground bounce (0.72 restitution tuned for 2-bounce FULL + 1-bounce FULL sync!)
     if (arrow.y >= GROUND_Y) {
       arrow.y = GROUND_Y - 1;
       if (arrow.bouncesLeft > 0) {
         arrow.bouncesLeft -= 1;
         arrow.bouncesUsed += 1;
-        arrow.vy = -Math.abs(arrow.vy) * 0.84;
-        arrow.vx *= 0.88;
-        this.addFloatingText(Math.max(50, Math.min(WORLD_W - 50, arrow.x)), GROUND_Y - 36, 'ビヨォン!!', '#67e8f9', 24);
+        arrow.vy = -Math.abs(arrow.vy) * GROUND_BOUNCE_RESTITUTION;
+        arrow.vx *= 0.86;
+        this.addFloatingText(
+          Math.max(60, Math.min(WORLD_W - 60, arrow.x)),
+          GROUND_Y - 36,
+          `ビヨォン!! (残${arrow.bouncesLeft})`,
+          '#67e8f9',
+          22
+        );
       } else if (arrow.x < 30 && arrow.x >= -1550) {
         this.explodeOnOffscreenAlly(arrow);
       } else {
@@ -664,16 +814,17 @@ export class ShockDartSimulation {
     s.allyHp = 0;
     if (s.allyAlive) {
       s.allyAlive = false;
-      s.allySpeech = 'ギャアアア!! 俺は敵じゃねえぞ!!';
-      this.pushKillFeed('ソーヴァ(自分)', '味方(ブチギレ)', true, false);
+      s.allyAliveCount = Math.max(0, s.allyAliveCount - 1);
+      s.allySpeech = 'ギャアアア!! 俺は敵じゃねえぞゴルァ!!';
+      this.pushKillFeed('ソーヴァ', 'ally', '味方セージ', 'ally', true, false);
     }
   }
 
   private calcBlastDamage(ax: number, ay: number, tx: number, ty: number): number {
     const dist = Math.hypot(ax - tx, (ay - ty) * 0.52);
     if (dist > SHOCK_BLAST_RADIUS) return 0;
-    if (dist <= 90) return SHOCK_MAX_DAMAGE;
-    const t = (dist - 90) / (SHOCK_BLAST_RADIUS - 90);
+    if (dist <= 92) return SHOCK_MAX_DAMAGE;
+    const t = (dist - 92) / (SHOCK_BLAST_RADIUS - 92);
     return Math.round(SHOCK_MAX_DAMAGE * (1 - t * 0.55));
   }
 
@@ -707,13 +858,14 @@ export class ShockDartSimulation {
         if (s.brimHp <= 0) {
           s.brimAlive = false;
           s.brimState = 'dead';
+          s.enemyAliveCount = 0;
           s.spikeExploded = true;
-          s.brimSpeech = 'ぐわぁぁ!! ワシのヒゲがァァ!!';
+          s.brimSpeech = 'ぐわぁぁ!! モク焚いたのにィィ!!';
           this.triggerRagdoll(s.brimRagdoll, 1);
           this.spawnDustBurst(s.brimX, GROUND_Y - 80, 14, '#334155');
-          this.pushKillFeed('ソーヴァ(自分)', 'ブリムストーン', false, false);
+          this.pushKillFeed('ソーヴァ', 'ally', 'ブリムストーン', 'enemy');
         } else {
-          s.brimSpeech = '痛ぇな小僧!! だがまだ耐えるわい!!';
+          s.brimSpeech = '痛ぇなゴルァ!! だがまだ耐えるわい!!';
         }
       }
     }
@@ -734,24 +886,26 @@ export class ShockDartSimulation {
         );
         if (s.sovaHp <= 0) {
           s.sovaAlive = false;
-          s.sovaSpeech = 'あっ…1発目が降ってきたァァ!!';
+          s.allyAliveCount = Math.max(0, s.allyAliveCount - 1);
+          s.sovaSpeech = 'あっ…自分の矢が降ってきたァァ!!';
           this.triggerRagdoll(s.sovaRagdoll, -1);
           this.spawnDustBurst(s.sovaX, GROUND_Y - 80, 14, '#334155');
-          this.pushKillFeed('ソーヴァ(自分)', 'ソーヴァ(自爆)', false, true);
+          this.pushKillFeed('ソーヴァ', 'ally', 'ソーヴァ(自爆)', 'ally', false, true);
         } else {
           s.sovaSpeech = 'あちっ!! 自分の矢かすった!!';
         }
       }
     }
 
-    // 3. Left-edge explosion hits Ally waiting just offscreen left!
+    // 3. Left edge hits Ally
     if (s.allyAlive && arrow.x < 42) {
       arrow.damageDealtAlly = 90;
       if (arrow.hitTarget === 'none') arrow.hitTarget = 'ally';
       s.allyHp = 0;
       s.allyAlive = false;
-      s.allySpeech = 'ギャアアア!! 俺は敵じゃねえぞ!!';
-      this.pushKillFeed('ソーヴァ(自分)', '味方(ブチギレ)', true, false);
+      s.allyAliveCount = Math.max(0, s.allyAliveCount - 1);
+      s.allySpeech = 'ギャアアア!! 俺は敵じゃねえぞゴルァ!!';
+      this.pushKillFeed('ソーヴァ', 'ally', '味方セージ', 'ally', true, false);
     }
 
     if (arrow.hitTarget === 'none') {
@@ -789,9 +943,7 @@ export class ShockDartSimulation {
       outcome = 'single_hit_defused';
     } else if (landedOnSpikeEmpty) {
       const spikeArrow = s.arrows.find((a) => a.hitTarget === 'spike_empty')!;
-      if (!s.spikeDefused) {
-        outcome = 'too_early_empty';
-      } else if (spikeArrow.explodeTime < s.watchStartElapsed + 1.5) {
+      if (spikeArrow.explodeTime < BRIM_ENTER_TIME + 1.0) {
         outcome = 'too_early_empty';
       } else {
         outcome = 'too_late_defused';

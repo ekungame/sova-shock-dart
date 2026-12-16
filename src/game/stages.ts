@@ -5,66 +5,115 @@ export const WORLD_W = 540;
 export const WORLD_H = 960;
 export const GROUND_Y = 748;
 export const SPIKE_X = 270;
-export const RIGHT_WALL_X = 508; // Matches sandstone wall on right edge of vertical background
-export const GRAVITY = 420;
+export const RIGHT_WALL_X = 508;
+export const GRAVITY = 500;
+export const GROUND_BOUNCE_RESTITUTION = 0.72;
 
-// 3 clear charge tiers
-// Tier 1: ~3.1s hang time (self-shock trap if waiting!)
-// Tier 2: ~5.1s hang time (2nd shot sync!)
-// Tier 3: ~7.0s hang time (1st shot high arc!)
+// 3 clear charge tiers tuned so:
+// - Tier 3 (FULL) + 2 bounces = ~10.7s hang time! (Fire 1st around t=3..6s -> lands t=13.7..16.7s!)
+// - Tier 3 (FULL) + 1 bounce  = ~8.25s hang time! (Fire 2nd ~2.5s later -> lands simultaneously with 1st!)
+// - Tier 1 (LOW)  + 0 bounce  = ~1.9s hang time!  (Wait too long -> self shock!)
 export const CHARGE_TIER_SPEEDS: Record<ChargeTier, number> = {
-  1: 650,
-  2: 1080,
-  3: 1480,
+  1: 475,
+  2: 800,
+  3: 1200,
 };
 
-export const BRIM_MAX_WAIT_TIME = 18.0; // Plenty of time to aim 6 meters comfortably!
-export const DEFUSE_DURATION = 5.4;
+export const BRIM_ENTER_TIME = 11.2;    // After 5v5 brawl ends in 3v1!
+export const BRIM_MAX_WAIT_TIME = 24.0; // Very generous wait limit while aiming!
+export const DEFUSE_DURATION = 6.2;     // Brim defuses from ~t=12.4s to ~18.6s!
 
-export const SHOCK_BLAST_RADIUS = 122;
+export const SHOCK_BLAST_RADIUS = 132;
 export const SHOCK_MAX_DAMAGE = 90;
 
 export const PLANT_QUOTES = [
-  'ピピピ…動画で見た最強定点やるかw',
+  'ピピピ…みんな戦ってる間に最強空爆仕込むわw',
   'ピピピ…これ決めたらMVP確定だろ俺！',
-  'ピピピ…ブリムストーン来る前に仕込むぞ！',
-  'ピピピ…バウンス何回だっけ…まあヨシ！',
+  'ピピピ…2バウンスと1バウンスのフルチャだな！',
+  'ピピピ…横めっちゃうるせえけど設置するぞ！',
+];
+
+export const ALLY_BRAWL_SHOUTS = [
+  'ゴラァ!!',
+  'シバくぞゴルァ!!',
+  'やったるでぇ!!',
+  'オラァ出てこいや!!',
+  'ぶっ飛ばすぞコラ!!',
+];
+
+export const ENEMY_BRAWL_SHOUTS = [
+  'やんのかコラァ!!',
+  'シバいたるわゴルァ!!',
+  'なめんなよオラァ!!',
+  'やったるわボケェ!!',
+  '返り討ちじゃゴルァ!!',
+];
+
+export const ALLY_SPRAY_SHOUTS = [
+  'ゴルァ当たれゴルァ!!',
+  'モクの中にぶち込めオラァ!!',
+  '当たれぇぇゴルァ!!',
+  'ソーヴァ頼んだぞゴルァ!!',
+];
+
+export const BRIM_DEFUSE_SHOUTS = [
+  '当たるかゴルァ!!',
+  'モクの中は見えねえだろオラァ!!',
+  '当たるかボケェ!! 解除したるわ!!',
+  'ハハハ!! 当たるかゴルァ!!',
+];
+
+export interface BrawlKillScript {
+  time: number;
+  killer: string;
+  killerTeam: 'ally' | 'enemy';
+  victim: string;
+  victimTeam: 'ally' | 'enemy';
+}
+
+// 5v5 -> 3v1 (Only Brimstone left on enemy team, 3 allies left including Sova!)
+export const BRAWL_KILL_TIMELINE: BrawlKillScript[] = [
+  { time: 1.8, killer: 'ジェット', killerTeam: 'ally', victim: 'レイナ', victimTeam: 'enemy' },
+  { time: 3.5, killer: 'ブリムストーン', killerTeam: 'enemy', victim: 'フェニックス', victimTeam: 'ally' },
+  { time: 5.3, killer: 'セージ', killerTeam: 'ally', victim: 'オーメン', victimTeam: 'enemy' },
+  { time: 7.1, killer: 'サイファー', killerTeam: 'enemy', victim: 'キルジョイ', victimTeam: 'ally' },
+  { time: 8.9, killer: 'ジェット', killerTeam: 'ally', victim: 'サイファー', victimTeam: 'enemy' },
+  { time: 10.6, killer: 'セージ', killerTeam: 'ally', victim: 'Enemyジェット', victimTeam: 'enemy' },
 ];
 
 export const OUTCOMES: Record<OutcomeId, OutcomeRecord> = {
   double_shock_kill: {
     id: 'double_shock_kill',
-    title: '神ダブルショック!! ブリム丸焦げ昇天!!',
-    badge: '大勝利 // MVP確定',
+    title: '神ダブルショック!! モクの中のブリム丸焦げ!!',
+    badge: '大勝利 // 3v1 CLUTCH',
     isVictory: true,
-    subtitle: '解除中のブリムストーンの頭上に2発ともド直撃！ヒゲごと吹っ飛んで完全勝利！',
+    subtitle: '「当たるかゴルァ!!」と煽っていたブリムストーンにモク越し2発ド直撃!! ヒゲごと昇天!!',
     chatLines: [
-      { sender: 'ソーヴァ(自分)', team: 'ally', text: 'はっはっは！すべて計算通り（目押し魂）' },
-      { sender: '味方(セージ)', team: 'ally', text: 'うおおおマジで2発当てた!! 神ソーヴァすぎ!!' },
-      { sender: 'ブリムストーン', team: 'enemy', text: 'ぐわぁぁ!! ワシの立派なヒゲがァァ!!' },
+      { sender: 'ソーヴァ(自分)', team: 'ally', text: '2バウンス＋1バウンスフルチャ完璧すぎるわw' },
+      { sender: '味方(セージ)', team: 'ally', text: 'うおおおモク抜き空爆!! ゴルァ当たったぁぁ!!' },
+      { sender: 'ブリムストーン', team: 'enemy', text: 'ぐわぁぁ!! モク焚いたのに何で当たんねん!!' },
     ],
   },
   single_hit_defused: {
     id: 'single_hit_defused',
-    title: '1発だけ命中…ブリムが屈伸しながら解除!!',
+    title: '1発だけ命中…ブリムがモクの中で解除完了!!',
     badge: '惜しすぎる // 屈伸された',
     isVictory: false,
-    subtitle: '1発は当てたが2発目が外れ、HP残りで耐えたブリムストーンが高速屈伸しながら解除完了！',
+    subtitle: '1発は当てたが2発目が外れ、HP残りで耐えたブリムストーンがモクの中で屈伸解除!!',
     chatLines: [
-      { sender: 'ブリムストーン', team: 'enemy', text: 'アッツ!! 痛ぇな小僧！だがまだ耐えるわい！屈伸シュッシュッ！' },
-      { sender: '味方(セージ)', team: 'ally', text: '惜しいぃぃ!! あと1発当たってれば勝ってたのに!!' },
+      { sender: 'ブリムストーン', team: 'enemy', text: 'アッツ!! 痛ぇな小僧!! だが1発じゃ死なんわい!! 解除完了!!' },
+      { sender: '味方(セージ)', team: 'ally', text: 'うわぁぁ惜しい!! 俺らの弾も全然当たらんかったわw' },
     ],
   },
   killed_by_brim: {
     id: 'killed_by_brim',
-    title: '待ちすぎ!! ブリムストーンに普通に撃ち殺された!!',
+    title: '待ちすぎ!! 生き残ったブリムに撃ち殺された!!',
     badge: '待ちすぎ // 蜂の巣',
     isVictory: false,
-    subtitle: 'あまりにもモタモタしすぎて、現場に到着したブリムストーンに即射殺されてしまった！',
+    subtitle: '5v5乱戦が終わってもなおスパイクの上でモタモタしてたら、突入してきたブリムに即射殺!!',
     chatLines: [
-      { sender: 'ブリムストーン', team: 'enemy', text: 'お前スパイクの上で何ボサッと空見上げとるんじゃ!! ズドン!!' },
-      { sender: '味方(セージ)', team: 'ally', text: '弓しまって銃撃てやwwww' },
-      { sender: 'ソーヴァ(自分)', team: 'ally', text: 'いや2発目のメーター速すぎてさぁ…' },
+      { sender: 'ブリムストーン', team: 'enemy', text: 'お前いつまで空見上げとるんじゃゴルァ!! ズドン!!' },
+      { sender: '味方(ジェット)', team: 'ally', text: '俺らがあんなにシバき合ってた間ずっと何しててんw' },
     ],
   },
   self_shock: {
@@ -72,11 +121,11 @@ export const OUTCOMES: Record<OutcomeId, OutcomeRecord> = {
     title: '痛恨の自爆!! 自分のショックダーツで黒焦げ!!',
     badge: '自爆 // クリップ行き',
     isVictory: false,
-    subtitle: '待ちすぎて1発目が頭上に降ってきた、あるいは逃走先に自分の矢が落ちて感電死！',
+    subtitle: '1発目が頭上に降ってきてソーヴァ自身が感電死！3v1なのに勝手に人数が減った！',
     chatLines: [
-      { sender: 'ソーヴァ(自分)', team: 'ally', text: 'あっ…なんか頭上から1発目が……ギャアアアア!!' },
-      { sender: 'ブリムストーン', team: 'enemy', text: '勝手に自滅してて草。ワシの出番なかったわいw' },
-      { sender: '味方(セージ)', team: 'ally', text: 'ショックダーツ（自分用）で腹筋崩壊したwww' },
+      { sender: 'ソーヴァ(自分)', team: 'ally', text: 'あっ…1発目が降ってきた……ギャアアアア!!' },
+      { sender: 'ブリムストーン', team: 'enemy', text: '勝手に自滅してて草!! ガハハ!!' },
+      { sender: '味方(セージ)', team: 'ally', text: 'ショックダーツ（自分用）で腹痛いwww' },
     ],
   },
   ally_teamkill: {
@@ -84,11 +133,11 @@ export const OUTCOMES: Record<OutcomeId, OutcomeRecord> = {
     title: '左の味方にド直撃!! フレンドリーファイアで即通報!!',
     badge: '味方キル // REPORT x4',
     isVictory: false,
-    subtitle: '左メインで援護していた味方に矢が直撃して味方が黒焦げ昇天！チームチャット大炎上！',
+    subtitle: '左から「ゴルァ当たれゴルァ!!」と撃ってた味方の頭に直撃!! チーム大炎上!!',
     chatLines: [
-      { sender: '味方(セージ)', team: 'ally', text: 'ギャアアア!! おいソーヴァ俺はブリムじゃねえぞ!!' },
-      { sender: 'ブリムストーン', team: 'enemy', text: '味方減らしてくれて助かるわい！ガハハハ！' },
-      { sender: 'SYSTEM', team: 'system', text: '味方全員から「利敵行為」で通報されました' },
+      { sender: '味方(セージ)', team: 'ally', text: 'ギャアアア!! 俺に当ててどうすんねんゴルァ!!' },
+      { sender: 'ブリムストーン', team: 'enemy', text: '味方シバいてくれてサンキューな!! 解除しまーすw' },
+      { sender: 'SYSTEM', team: 'system', text: '味方全員から通報されました' },
     ],
   },
   chaos_both_dead: {
@@ -98,19 +147,19 @@ export const OUTCOMES: Record<OutcomeId, OutcomeRecord> = {
     isVictory: false,
     subtitle: 'ブリムストーンに当てたのは偉いが味方（または自分）も巻き込んで全員黒焦げに！',
     chatLines: [
-      { sender: '味方(セージ)', team: 'ally', text: 'おじさん焼くついでに俺まで焼くなや!!' },
+      { sender: '味方(セージ)', team: 'ally', text: 'おじさん焼くついでに俺まで焼くなゴルァ!!' },
       { sender: 'ブリムストーン', team: 'enemy', text: 'なんじゃこの地獄絵図は…ビリビリするわい…' },
     ],
   },
   too_early_empty: {
     id: 'too_early_empty',
-    title: '着弾早すぎ!! ブリムが来る前に花火終了!!',
-    badge: '早すぎ // 空振り花火',
+    title: '着弾早すぎ!! ブリムがモク炊く前に花火終了!!',
+    badge: '早すぎ // バウンス不足',
     isVictory: false,
-    subtitle: 'ブリムストーンが到着する前にスパイクの上で爆発終了。おじさんは余裕で解除した！',
+    subtitle: 'ブリムストーンが到着する前に爆発終了！1発目は2バウンス・2発目は1バウンスのフルチャで遅らせよう！',
     chatLines: [
-      { sender: 'ブリムストーン', team: 'enemy', text: 'おっ派手な花火じゃな！終わったか？じゃあ解除するわいw' },
-      { sender: '味方(セージ)', team: 'ally', text: 'もっと高チャージ（チャージ3）で高く撃って滞空時間かせごう！' },
+      { sender: 'ブリムストーン', team: 'enemy', text: 'おっ派手な花火じゃな！終わったか？じゃあモク炊いて解除するわいw' },
+      { sender: '味方(セージ)', team: 'ally', text: 'バウンス増やしてフルチャージで撃つとちょうどええぞ！' },
     ],
   },
   too_late_defused: {
@@ -118,21 +167,21 @@ export const OUTCOMES: Record<OutcomeId, OutcomeRecord> = {
     title: '着弾おっっそ!! 解除し終わった後に降ってきた!!',
     badge: '遅すぎ // タイムオーバー',
     isVictory: false,
-    subtitle: 'ブリムストーンがスパイクを解除し終わって勝利の屈伸中に空から虚しく落下…。',
+    subtitle: 'ブリムストーンがモクの中で解除し終わった後に空から虚しく矢が落下…。',
     chatLines: [
-      { sender: 'ブリムストーン', team: 'enemy', text: '解除終わったぞ〜w 今ごろ矢が降ってきて草じゃわい！' },
-      { sender: '味方(セージ)', team: 'ally', text: 'タイミングあとちょっと早ければ…！' },
+      { sender: 'ブリムストーン', team: 'enemy', text: '解除終わったぞゴルァ!! 今ごろ降ってきて草じゃわい!!' },
+      { sender: '味方(セージ)', team: 'ally', text: 'もうちょいテンポよく撃てば完璧やったのに！' },
     ],
   },
   whiff_missed: {
     id: 'whiff_missed',
-    title: 'どこ撃ってんの!? 宇宙へ旅立つショックダーツ!!',
+    title: 'どこ撃ってんの!? スパイクに全然落ちない!!',
     badge: '大外し // 恥ずかしい',
     isVictory: false,
-    subtitle: 'スパイクとは全く違う方向へ矢が飛んでいき、ブリムストーンが爆笑しながら余裕解除！',
+    subtitle: 'モクとは全然違う方向へ矢が飛んでいき、ブリムストーンが爆笑しながら余裕解除！',
     chatLines: [
-      { sender: 'ブリムストーン', team: 'enemy', text: 'おい小僧、鳥でも撃ったのか？w ガハハ ez defuse!' },
-      { sender: '味方(セージ)', team: 'ally', text: '目押しミスってて草。もう一回集中して止めろ！' },
+      { sender: 'ブリムストーン', team: 'enemy', text: '当たるかゴルァ!! ってかどこ撃ってんねんw ez!' },
+      { sender: '味方(ジェット)', team: 'ally', text: '俺らの弾より外れてて草' },
     ],
   },
 };

@@ -47,6 +47,17 @@ export class TacticalRenderer {
     this.drawSova(ctx, state, assets);
     this.drawBrimstone(ctx, state, assets);
 
+    // 4b. Brimstone's Translucent Smoke Dome over the Spike (you can see Brimstone defusing inside!)
+    if (state.smokeActive && state.smokeRadius > 1) {
+      this.drawBrimSmoke(ctx, state);
+    }
+
+    // 4c. Gunfire Bullet Tracers (from 5v5 brawl & allies spraying the smoke!)
+    this.drawBulletTracers(ctx, state);
+
+    // 4d. Alternating Blue (Ally) & Red (Enemy) Offscreen Shouts ("ゴラァ!!" "シバくぞゴルァ!!" "当たるかゴルァ!!")
+    this.drawOffscreenShouts(ctx, state);
+
     // 5. Big Smartphone-Friendly Meters directly above Sova!
     if (state.phase === 'bounce1' || state.phase === 'bounce2') {
       this.drawBounceMeter(ctx, state);
@@ -858,10 +869,115 @@ export class TacticalRenderer {
     ctx.restore();
   }
 
+  private drawBrimSmoke(ctx: CanvasRenderingContext2D, state: SimState) {
+    const cx = SPIKE_X + 26;
+    const cy = GROUND_Y - 96;
+    const r = state.smokeRadius;
+    const t = performance.now() * 0.002;
+
+    ctx.save();
+    // Translucent orange-amber Brimstone smoke dome so Brimstone inside stays clearly visible!
+    const grad = ctx.createRadialGradient(cx, cy - 16, r * 0.15, cx, cy, r);
+    grad.addColorStop(0, 'rgba(255, 168, 76, 0.26)');
+    grad.addColorStop(0.7, 'rgba(217, 108, 44, 0.42)');
+    grad.addColorStop(1, 'rgba(124, 45, 18, 0.56)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft swirling smoky puffs around rim
+    ctx.strokeStyle = 'rgba(255, 200, 130, 0.65)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([14, 8]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 3, t, t + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Small tag on top of smoke dome
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(cx - 56, cy - r - 12, 112, 24, 999);
+    ctx.fill();
+    ctx.fillStyle = '#fdba74';
+    ctx.font = '900 12px "Noto Sans JP", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ブリムモク (透過)', cx, cy - r + 4);
+    ctx.restore();
+  }
+
+  private drawBulletTracers(ctx: CanvasRenderingContext2D, state: SimState) {
+    ctx.save();
+    for (const tr of state.tracers) {
+      const alpha = Math.max(0, 1 - tr.life / tr.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = tr.color;
+      ctx.lineWidth = 4;
+      ctx.shadowColor = tr.color;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(tr.x1, tr.y1);
+      ctx.lineTo(tr.x2, tr.y2);
+      ctx.stroke();
+
+      // Bullet spark at impact end
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(tr.x2, tr.y2, 5 * alpha, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawOffscreenShouts(ctx: CanvasRenderingContext2D, state: SimState) {
+    ctx.save();
+    for (const sh of state.shouts) {
+      const alpha = Math.min(1, (1 - sh.life / sh.maxLife) * 1.6);
+      ctx.globalAlpha = alpha;
+      const isAlly = sh.team === 'ally';
+      const x = isAlly ? 16 : WORLD_W - 16;
+
+      ctx.font = '900 22px "Noto Sans JP", sans-serif';
+      ctx.textAlign = isAlly ? 'left' : 'right';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#0f172a';
+      ctx.strokeText(sh.text, x, sh.y);
+      ctx.fillStyle = isAlly ? '#38bdf8' : '#ff4655';
+      ctx.fillText(sh.text, x, sh.y);
+    }
+    ctx.restore();
+  }
+
   private drawHudOverlays(ctx: CanvasRenderingContext2D, state: SimState) {
     ctx.save();
 
-    // Show Brimstone warning countdown only once player is aiming & gets under 11s
+    // 5v5 -> 3v1 Live Alive Counter (Blue Allies vs Red Enemies) right below top bar!
+    if (state.phase !== 'planting' && state.phase !== 'ready') {
+      const cw = 186;
+      const cx = (WORLD_W - cw) / 2;
+      const cy = 62;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(cx, cy, cw, 38, 10);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.font = '900 21px "Rajdhani", "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(`味方 ${state.allyAliveCount}`, cx + 48, cy + 26);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '900 14px "Rajdhani", sans-serif';
+      ctx.fillText('VS', cx + cw / 2, cy + 25);
+      ctx.font = '900 21px "Rajdhani", "Noto Sans JP", sans-serif';
+      ctx.fillStyle = '#ff4655';
+      ctx.fillText(`敵 ${state.enemyAliveCount}`, cx + cw - 48, cy + 26);
+    }
+
+    // Show Brimstone warning countdown only once it gets close (under 8s)
     const isAimPhase =
       state.phase === 'bounce1' ||
       state.phase === 'aim1' ||
@@ -870,30 +986,30 @@ export class TacticalRenderer {
       state.phase === 'aim2' ||
       state.phase === 'charge2';
 
-    if (isAimPhase && state.brimCountdown <= 11.0) {
+    if (isAimPhase && state.brimCountdown <= 8.0) {
       const urgent = state.brimCountdown < 4.5;
-      const bw = 310;
+      const bw = 290;
       const bx = (WORLD_W - bw) / 2;
-      const by = 115;
+      const by = 110;
       ctx.fillStyle = urgent ? 'rgba(220, 38, 38, 0.94)' : 'rgba(15, 23, 42, 0.88)';
       ctx.beginPath();
-      ctx.roundRect(bx, by, bw, 38, 999);
+      ctx.roundRect(bx, by, bw, 34, 999);
       ctx.fill();
       ctx.strokeStyle = urgent ? '#fef08a' : '#fb923c';
       ctx.lineWidth = 3;
       ctx.stroke();
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = '900 15px "Noto Sans JP", sans-serif';
+      ctx.font = '900 14px "Noto Sans JP", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`ブリム接近中!! あと ${state.brimCountdown.toFixed(1)}秒`, WORLD_W / 2, by + 24);
+      ctx.fillText(`ブリム突入まで あと ${state.brimCountdown.toFixed(1)}秒`, WORLD_W / 2, by + 22);
     }
 
     // Left-edge Ally Scream Bubble when friendly fire happens offscreen!
     if (state.allySpeech) {
       ctx.fillStyle = '#fef08a';
       ctx.beginPath();
-      ctx.roundRect(14, 535, 310, 44, 12);
+      ctx.roundRect(14, 535, 330, 44, 12);
       ctx.fill();
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 3.5;
@@ -901,26 +1017,34 @@ export class TacticalRenderer {
       ctx.fillStyle = '#0f172a';
       ctx.font = '900 14px "Noto Sans JP", sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(`← 味方: ${state.allySpeech}`, 26, 563);
+      ctx.fillText(`← 味方: ${state.allySpeech}`, 24, 563);
     }
 
-    // Kill Feed (compact top-right below outcomes button)
-    state.killFeed.slice(0, 2).forEach((kf, idx) => {
-      const y = 78 + idx * 36;
-      const w = 248;
-      const x = WORLD_W - w - 12;
-      ctx.fillStyle = kf.isTeamKill || kf.isSelf ? '#ca8a04' : 'rgba(15, 23, 42, 0.92)';
+    // Top-right VALORANT Kill Feed (Blue & Red color coded!)
+    state.killFeed.slice(0, 4).forEach((kf, idx) => {
+      const y = 108 + idx * 32;
+      const w = 236;
+      const x = WORLD_W - w - 10;
+      ctx.fillStyle = kf.isTeamKill || kf.isSelf ? 'rgba(202, 138, 4, 0.92)' : 'rgba(15, 23, 42, 0.88)';
       ctx.beginPath();
-      ctx.roundRect(x, y, w, 30, 6);
+      ctx.roundRect(x, y, w, 26, 6);
       ctx.fill();
-      ctx.strokeStyle = kf.isTeamKill || kf.isSelf ? '#fef08a' : '#ff4655';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = kf.killerTeam === 'ally' ? '#38bdf8' : '#ff4655';
+      ctx.lineWidth = 2;
       ctx.stroke();
 
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 12.5px "Noto Sans JP", sans-serif';
+      ctx.font = '900 11.5px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillStyle = kf.killerTeam === 'ally' ? '#7dd3fc' : '#fca5a5';
+      ctx.fillText(kf.killer, x + w / 2 - 12, y + 17);
+
       ctx.textAlign = 'center';
-      ctx.fillText(`${kf.killer} ⚡ ${kf.victim}`, x + w / 2, y + 20);
+      ctx.fillStyle = '#fde047';
+      ctx.fillText('⚡', x + w / 2, y + 17);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = kf.victimTeam === 'ally' ? '#7dd3fc' : '#fca5a5';
+      ctx.fillText(kf.victim, x + w / 2 + 12, y + 17);
     });
 
     ctx.restore();

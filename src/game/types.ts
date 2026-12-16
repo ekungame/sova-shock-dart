@@ -41,10 +41,31 @@ export type OutcomeId =
 export interface KillFeedEntry {
   id: number;
   killer: string;
+  killerTeam: 'ally' | 'enemy';
   victim: string;
+  victimTeam: 'ally' | 'enemy';
   isTeamKill: boolean;
   isSelf: boolean;
   time: number;
+}
+
+export interface ShoutEntry {
+  id: number;
+  text: string;
+  team: 'ally' | 'enemy'; // ally = blue text from left, enemy = red text from right
+  y: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface BulletTracer {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: string;
+  life: number;
+  maxLife: number;
 }
 
 export interface OutcomeRecord {
@@ -91,7 +112,18 @@ export interface RagdollState {
 export interface SimState {
   phase: SimPhase;
 
-  // Meter-driven timing states (all controlled by single Stop button!)
+  // 5v5 -> 3v1 Offscreen Brawl State!
+  allyAliveCount: number;
+  enemyAliveCount: number;
+  shouts: ShoutEntry[];
+  tracers: BulletTracer[];
+
+  // Brimstone translucent smoke dome on spike
+  smokeActive: boolean;
+  smokeRadius: number;
+  smokeMaxRadius: number;
+
+  // Meter-driven timing states
   oscBounce: number;
   oscBounceDir: 1 | -1;
   lockedBounce1: BounceCount;
@@ -132,7 +164,7 @@ export interface SimState {
   brimHp: number;
   brimMaxHp: number;
   brimAlive: boolean;
-  brimState: 'waiting' | 'running' | 'shooting_sova' | 'defusing' | 'dead' | 'celebrating';
+  brimState: 'waiting' | 'running' | 'smoking' | 'shooting_sova' | 'defusing' | 'dead' | 'celebrating';
   brimRagdoll: RagdollState;
   brimMuzzleFlash: number;
 
