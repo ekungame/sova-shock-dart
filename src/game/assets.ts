@@ -46,7 +46,7 @@ function stripExteriorWhite(img: HTMLImageElement, maxSize = 512): HTMLCanvasEle
     const r = d[p];
     const g = d[p + 1];
     const b = d[p + 2];
-    return r > 226 && g > 226 && b > 226 && Math.max(r, g, b) - Math.min(r, g, b) < 26;
+    return r > 212 && g > 212 && b > 212 && Math.max(r, g, b) - Math.min(r, g, b) < 34;
   };
 
   const enqueue = (x: number, y: number) => {
@@ -77,21 +77,27 @@ function stripExteriorWhite(img: HTMLImageElement, maxSize = 512): HTMLCanvasEle
     if (y < h - 1) enqueue(x, y + 1);
   }
 
-  // Soft feather pass for 1px fringe bordering transparent background
-  for (let y = 1; y < h - 1; y++) {
-    for (let x = 1; x < w - 1; x++) {
-      const idx = y * w + x;
-      const p = idx * 4;
-      if (d[p + 3] === 0) continue;
-      if (
-        d[(idx - 1) * 4 + 3] === 0 ||
-        d[(idx + 1) * 4 + 3] === 0 ||
-        d[(idx - w) * 4 + 3] === 0 ||
-        d[(idx + w) * 4 + 3] === 0
-      ) {
+  // 2-pass anti-halo fringe cleanup so zero white jagged border remains on sky/stone background
+  for (let pass = 0; pass < 2; pass++) {
+    const alphaCopy = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) alphaCopy[i] = d[i * 4 + 3];
+
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const idx = y * w + x;
+        if (alphaCopy[idx] === 0) continue;
+        const touchesTrans =
+          alphaCopy[idx - 1] === 0 ||
+          alphaCopy[idx + 1] === 0 ||
+          alphaCopy[idx - w] === 0 ||
+          alphaCopy[idx + w] === 0;
+        if (!touchesTrans) continue;
+        const p = idx * 4;
         const lum = (d[p] + d[p + 1] + d[p + 2]) / 3;
-        if (lum > 205) {
-          d[p + 3] = Math.round(((245 - Math.min(245, lum)) / 40) * 255);
+        if (lum > 185) {
+          d[p + 3] = 0;
+        } else if (lum > 145) {
+          d[p + 3] = Math.round(d[p + 3] * 0.45);
         }
       }
     }

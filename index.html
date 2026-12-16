@@ -6,86 +6,68 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>ソーヴァの空爆大作戦!! // 2連ショックダーツタイミングゲーム</title>
+    <title>ソーヴァの空爆大作戦!!</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;900&family=Rajdhani:wght@600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@700;900&family=Rajdhani:wght@700&display=swap"
       rel="stylesheet"
     />
   </head>
   <body>
     <div id="app">
-      <!-- Top Bar -->
-      <header class="top-bar">
-        <div class="brand-wrap">
-          <img class="brand-icon" src="./assets/fx_shock_bolt.jpg" alt="Shock Dart" />
-          <div>
-            <h1 class="brand-title">ソーヴァの<span>空爆大作戦!!</span></h1>
-            <div class="brand-sub">設置 → タイミング2連ショックダーツでブリムを止めろ</div>
+      <div class="phone-stage">
+        <!-- Fullscreen Vertical 9:16 Game Canvas -->
+        <canvas id="game-canvas" width="540" height="960"></canvas>
+
+        <!-- Minimal Floating Mobile Game Top HUD -->
+        <div class="floating-top-hud">
+          <div class="title-pill">
+            <img class="pill-icon" src="./assets/fx_shock_bolt.jpg" alt="" />
+            <span>ソーヴァの空爆大作戦!!</span>
           </div>
-        </div>
-
-        <div class="stage-tabs" id="stage-tabs">
-          <button class="stage-btn active" data-stage="0">アセント A</button>
-          <button class="stage-btn" data-stage="1">バインド A</button>
-          <button class="stage-btn" data-stage="2">ヘイヴン C</button>
-        </div>
-
-        <div class="top-actions">
-          <button class="hud-pill-btn" id="btn-outcomes">
+          <button class="zukan-pill-btn" id="btn-outcomes">
             オチ図鑑 <strong id="outcome-count">0/9</strong>
           </button>
         </div>
-      </header>
 
-      <!-- Main Side-View Stage -->
-      <main class="stage-viewport">
-        <div class="canvas-frame">
-          <canvas id="game-canvas" width="1280" height="720"></canvas>
-        </div>
-      </main>
-
-      <!-- Bottom Single Stop Button Deck -->
-      <section class="control-deck" id="control-deck">
-        <button class="main-action-btn state-planting" id="btn-main">
-          <img class="main-btn-icon" src="./assets/fx_shock_bolt.jpg" alt="" />
-          <span class="main-btn-texts">
+        <!-- Bottom: ONLY the Big Tactile Stop / Start Button -->
+        <div class="floating-bottom-cta">
+          <button class="stop-btn state-planting" id="btn-main">
             <strong id="main-btn-label">スパイク設置中…</strong>
             <small id="main-btn-sub">タップで設置完了</small>
-          </span>
-        </button>
-      </section>
+          </button>
+        </div>
 
-      <!-- Result Modal -->
-      <div class="modal-backdrop hidden" id="result-modal">
-        <div class="modal-card result-card" id="result-card">
-          <div class="result-badge" id="result-badge">大勝利</div>
-          <h2 class="result-title" id="result-title">神ダブルショック!!</h2>
-          <p class="result-sub" id="result-sub"></p>
+        <!-- Result Modal -->
+        <div class="modal-backdrop hidden" id="result-modal">
+          <div class="modal-card result-card" id="result-card">
+            <div class="result-badge" id="result-badge">大勝利</div>
+            <h2 class="result-title" id="result-title">神ダブルショック!!</h2>
+            <p class="result-sub" id="result-sub"></p>
 
-          <div class="shot-report-grid" id="shot-report-grid"></div>
+            <div class="shot-report-grid" id="shot-report-grid"></div>
+            <div class="chat-box" id="result-chat"></div>
 
-          <div class="chat-box" id="result-chat"></div>
-
-          <div class="result-actions">
-            <button class="sec-btn" id="btn-open-outcomes-from-result">オチ図鑑</button>
-            <button class="pri-btn" id="btn-retry">設置からもう1回!!</button>
+            <div class="result-actions">
+              <button class="sec-btn" id="btn-open-outcomes-from-result">オチ図鑑</button>
+              <button class="pri-btn" id="btn-retry">もう1回!!</button>
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- Outcomes Collection Modal -->
-      <div class="modal-backdrop hidden" id="outcomes-modal">
-        <div class="modal-card outcomes-card">
-          <div class="modal-head">
-            <div>
-              <h2>爆笑オチ図鑑</h2>
-              <div class="modal-meta" id="outcomes-meta">発見: 0 / 9 ・ 勝利数: 0</div>
+        <!-- Outcomes Collection Modal -->
+        <div class="modal-backdrop hidden" id="outcomes-modal">
+          <div class="modal-card outcomes-card">
+            <div class="modal-head">
+              <div>
+                <h2>爆笑オチ図鑑</h2>
+                <div class="modal-meta" id="outcomes-meta">発見: 0 / 9 ・ 勝利数: 0</div>
+              </div>
+              <button class="close-btn" id="btn-close-outcomes">×</button>
             </div>
-            <button class="close-btn" id="btn-close-outcomes">×</button>
+            <div class="outcomes-grid" id="outcomes-grid"></div>
           </div>
-          <div class="outcomes-grid" id="outcomes-grid"></div>
         </div>
       </div>
     </div>

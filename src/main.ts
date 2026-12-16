@@ -51,11 +51,7 @@ function syncUI() {
 
   outcomeCountEl.textContent = `${s.discoveredOutcomes.length}/${ALL_OUTCOME_IDS.length}`;
 
-  document.querySelectorAll<HTMLButtonElement>('.stage-btn').forEach((btn) => {
-    btn.classList.toggle('active', Number(btn.dataset.stage) === s.stageIndex);
-  });
-
-  btnMain.className = `main-action-btn state-${s.phase}`;
+  btnMain.className = `stop-btn state-${s.phase}`;
   switch (s.phase) {
     case 'planting':
       mainBtnLabel.textContent = 'スパイク設置中…';
@@ -66,33 +62,33 @@ function syncUI() {
       mainBtnSub.textContent = 'まずは1発目のバウンス数を決めろ！';
       break;
     case 'bounce1':
-      mainBtnLabel.textContent = 'ストップ!! (バウンス数)';
-      mainBtnSub.textContent = '1発目のバウンス 0 / 1 / 2 を止めろ！';
+      mainBtnLabel.textContent = 'ストップ!!';
+      mainBtnSub.textContent = '1発目 バウンス数 (0 / 1 / 2)';
       break;
     case 'aim1':
-      mainBtnLabel.textContent = 'ストップ!! (向き)';
-      mainBtnSub.textContent = '1発目の角度を止めろ！';
+      mainBtnLabel.textContent = 'ストップ!!';
+      mainBtnSub.textContent = '1発目 向き（角度）を決めろ！';
       break;
     case 'charge1':
-      mainBtnLabel.textContent = 'ストップ!! (チャージ発射!!)';
-      mainBtnSub.textContent = '3段階ゲージの狙った所で押せ！';
+      mainBtnLabel.textContent = 'ストップ!!';
+      mainBtnSub.textContent = '1発目 チャージ（3段階）で発射!!';
       break;
     case 'bounce2':
-      mainBtnLabel.textContent = 'ストップ!! (2発目バウンス・速!!)';
-      mainBtnSub.textContent = '急げ!! 1発目が空を飛んでるぞ！';
+      mainBtnLabel.textContent = 'ストップ!!';
+      mainBtnSub.textContent = '2発目 バウンス数（速い!!）';
       break;
     case 'aim2':
-      mainBtnLabel.textContent = 'ストップ!! (2発目の向き・速!!)';
-      mainBtnSub.textContent = 'モタモタすると自爆orブリムに撃たれる！';
+      mainBtnLabel.textContent = 'ストップ!!';
+      mainBtnSub.textContent = '2発目 向き（めっちゃ速い!!）';
       break;
     case 'charge2':
-      mainBtnLabel.textContent = 'ストップ!! (2発目発射＆逃走!!)';
-      mainBtnSub.textContent = '撃った瞬間にｽﾀｺﾗ退避！';
+      mainBtnLabel.textContent = 'ストップ!!';
+      mainBtnSub.textContent = '2発目 チャージで発射＆逃走!!';
       break;
     case 'watch':
     case 'result':
       mainBtnLabel.textContent = 'やり直す';
-      mainBtnSub.textContent = '設置からリトライ';
+      mainBtnSub.textContent = '設置からもう1回';
       break;
   }
 }
@@ -116,18 +112,18 @@ function showResultModal() {
     const hitLabel = !a.launched
       ? '撃つ前にやられた…'
       : a.damageDealtBrim > 0
-      ? `ブリムに ${a.damageDealtBrim} DMG!! (${a.angleDeg}° / CHG${a.chargeTier} / B${a.bouncesInitial})`
+      ? `ブリムに ${a.damageDealtBrim} DMG!!`
       : a.damageDealtAlly > 0
       ? `味方に ${a.damageDealtAlly} DMG誤爆!!`
       : a.damageDealtSelf > 0
       ? `自分に ${a.damageDealtSelf} DMG自爆!!`
       : a.hitTarget === 'spike_empty'
-      ? `スパイク上着弾（敵不在 ${a.explodeTime.toFixed(1)}s）`
+      ? `スパイク着弾（敵不在）`
       : a.hitTarget === 'out_of_bounds'
       ? '宇宙へ飛翔'
-      : `外れ (${a.angleDeg}° / CHG${a.chargeTier} / 反射${a.bouncesUsed}回)`;
+      : `外れ (${a.angleDeg}° / CHG${a.chargeTier} / B${a.bouncesInitial})`;
     const color = a.index === 1 ? '#38bdf8' : '#facc15';
-    box.innerHTML = `<strong style="color:${color}">ショックダーツ ${a.index}発目</strong><span>${hitLabel}</span>`;
+    box.innerHTML = `<strong style="color:${color}">${a.index}発目</strong><span>${hitLabel}</span>`;
     shotReportGrid.appendChild(box);
   }
 
@@ -152,7 +148,7 @@ function showResultModal() {
 function renderOutcomesModal() {
   const s = sim.state;
   const discovered = new Set(s.discoveredOutcomes);
-  outcomesMeta.textContent = `発見: ${discovered.size} / ${ALL_OUTCOME_IDS.length} ・ 勝利数: ${s.wins} ・ 挑戦回数: ${s.attempts}`;
+  outcomesMeta.textContent = `発見: ${discovered.size} / ${ALL_OUTCOME_IDS.length} ・ 勝利数: ${s.wins} ・ 挑戦: ${s.attempts}`;
   outcomesGrid.innerHTML = '';
 
   for (const id of ALL_OUTCOME_IDS) {
@@ -191,15 +187,6 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-document.querySelectorAll<HTMLButtonElement>('.stage-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    resultModal.classList.add('hidden');
-    shownResultForRun = false;
-    sim.selectStage(Number(btn.dataset.stage));
-    syncUI();
-  });
-});
-
 btnRetry.addEventListener('click', () => {
   resultModal.classList.add('hidden');
   sim.resetToPlant();
@@ -234,7 +221,7 @@ function frame(now: number) {
     lastPhase = sim.state.phase;
     syncUI();
   }
-  renderer.render(sim.state, sim.stage, assets, dt);
+  renderer.render(sim.state, assets, dt);
 
   if (sim.state.phase === 'result' && !shownResultForRun) {
     shownResultForRun = true;

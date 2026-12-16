@@ -2,74 +2,52 @@ import { GameAssets } from './assets';
 import { meterToBounce, meterToChargeTier } from './simulation';
 import {
   GROUND_Y,
+  RIGHT_WALL_X,
   SHOCK_BLAST_RADIUS,
+  SPIKE_X,
   WORLD_H,
   WORLD_W,
 } from './stages';
-import { ArrowEntity, RagdollState, SimState, StageConfig } from './types';
+import { ArrowEntity, RagdollState, SimState } from './types';
 
 export class TacticalRenderer {
   private ctx: CanvasRenderingContext2D;
-  private windOffset = 0;
+  private cloudTime = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
   }
 
-  public render(state: SimState, stage: StageConfig, assets: GameAssets, dt: number) {
+  public render(state: SimState, assets: GameAssets, dt: number) {
     const ctx = this.ctx;
-    this.windOffset += dt * Math.abs(stage.windAccelX) * 2.2;
+    this.cloudTime += dt;
 
     ctx.save();
     ctx.clearRect(0, 0, WORLD_W, WORLD_H);
 
-    // =========================================================================
-    // WORLD SPACE (Fixed zoomed close-up on Sova & Spike!)
-    // =========================================================================
-    ctx.save();
-    const shakeX = state.screenShake > 0.2 ? (Math.random() - 0.5) * state.screenShake : 0;
-    const shakeY = state.screenShake > 0.2 ? (Math.random() - 0.5) * state.screenShake : 0;
-
-    ctx.translate(WORLD_W / 2 + shakeX, WORLD_H / 2 + shakeY);
-    ctx.scale(state.camZoom, state.camZoom);
-    ctx.translate(-state.camX, -state.camY);
-
-    // 1. Background
-    if (assets.bgSite) {
-      ctx.drawImage(assets.bgSite, 0, 0, WORLD_W, WORLD_H);
-    } else {
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
-      skyGrad.addColorStop(0, '#38bdf8');
-      skyGrad.addColorStop(1, '#bae6fd');
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    // Subtle screen shake on impact
+    if (state.screenShake > 0.2) {
+      const sx = (Math.random() - 0.5) * state.screenShake;
+      const sy = (Math.random() - 0.5) * state.screenShake;
+      ctx.translate(sx, sy);
     }
 
-    ctx.fillStyle = stage.skyTint;
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    // 1. Seamless Vertical 9:16 Sunny Sky + Site Background
+    this.drawVerticalBackground(ctx, assets);
 
-    this.drawGroundAndZones(ctx, stage);
-
-    if (stage.windAccelX !== 0) {
-      this.drawWindStreaks(ctx, stage.windAccelX);
-    }
-
-    // 2. Obstacles
-    this.drawObstacles(ctx, stage);
-
-    // 3. Dust / smoke puffs
+    // 2. Dust / smoke puffs
     this.drawDustPuffs(ctx, state);
 
-    // 4. Spike (visible once planted)
+    // 3. Spike on ground
     if (state.spikePlanted) {
-      this.drawSpike(ctx, state, stage, assets);
+      this.drawSpike(ctx, state, assets);
     }
 
-    // 5. Characters (Sova & Brimstone; Ally stays offscreen left in Main!)
+    // 4. BIG Close-up Characters (Only Sova on screen at start!)
     this.drawSova(ctx, state, assets);
     this.drawBrimstone(ctx, state, assets);
 
-    // 6. Active Timing Meters directly above Sova!
+    // 5. Big Smartphone-Friendly Meters directly above Sova!
     if (state.phase === 'bounce1' || state.phase === 'bounce2') {
       this.drawBounceMeter(ctx, state);
     } else if (state.phase === 'aim1' || state.phase === 'aim2') {
@@ -78,139 +56,149 @@ export class TacticalRenderer {
       this.drawLockedLineAndChargeGauge(ctx, state);
     }
 
-    // 7. Planting gauge
+    // 6. Planting Progress Bar
     if (state.phase === 'planting') {
-      this.drawPlantingGauge(ctx, state, stage);
+      this.drawPlantingGauge(ctx, state);
     }
 
-    // 8. Arrows & Explosions
+    // 7. Shock Darts & Electric Dome Explosions
     for (const arrow of state.arrows) {
       this.drawArrow(ctx, arrow, state.elapsed);
     }
 
-    // 9. Comic Onomatopoeia
+    // 8. Comic Onomatopoeia
     this.drawFloatingTexts(ctx, state);
 
-    ctx.restore(); // End World Space
-
-    // =========================================================================
-    // SCREEN SPACE OVERLAYS
-    // =========================================================================
+    // 9. Speed lines & Top Compact HUD / Kill Feed
     if (state.comicFlash > 0.02) {
       this.drawComicSpeedLines(ctx, state.comicFlash);
     }
-    this.drawScreenSpaceHud(ctx, state, stage);
+    this.drawHudOverlays(ctx, state);
 
     ctx.restore();
   }
 
-  private drawGroundAndZones(ctx: CanvasRenderingContext2D, stage: StageConfig) {
-    ctx.fillStyle = 'rgba(15, 25, 35, 0.56)';
-    ctx.fillRect(-300, GROUND_Y, WORLD_W + 600, 400);
+  private drawVerticalBackground(ctx: CanvasRenderingContext2D, assets: GameAssets) {
+    // Rich blue sky gradient across upper 60% of the vertical phone screen
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, 520);
+    skyGrad.addColorStop(0, '#1e88e5');
+    skyGrad.addColorStop(0.55, '#4fc3f7');
+    skyGrad.addColorStop(1, '#9be2fe');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, WORLD_W, 560);
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    // Soft animated anime clouds drifting across open sky
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    const clouds = [
+      { x: 90, y: 120, s: 1.0, spd: 8 },
+      { x: 370, y: 195, s: 0.85, spd: 5 },
+      { x: 220, y: 270, s: 0.7, spd: 6.5 },
+    ];
+    for (const c of clouds) {
+      const cx = ((c.x + this.cloudTime * c.spd) % (WORLD_W + 180)) - 90;
+      ctx.beginPath();
+      ctx.arc(cx, c.y, 26 * c.s, 0, Math.PI * 2);
+      ctx.arc(cx + 26 * c.s, c.y - 8 * c.s, 32 * c.s, 0, Math.PI * 2);
+      ctx.arc(cx + 56 * c.s, c.y, 24 * c.s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Draw sunlit Ascent-style site architecture seamlessly along the lower stage!
+    if (assets.bgSite) {
+      // Crop center-right portion of bg_site (preserving natural 1:1 proportions, zero squishing!)
+      const img = assets.bgSite;
+      const srcH = img.height;
+      const srcW = Math.round(srcH * (WORLD_W / 440));
+      const srcX = Math.max(0, Math.min(img.width - srcW, Math.round(img.width * 0.44)));
+      const destY = 342;
+      const destH = 440;
+      ctx.drawImage(img, srcX, 0, srcW, srcH, 0, destY, WORLD_W, destH);
+
+      // Blend top edge of bg_site smoothly into the sky gradient
+      const blendGrad = ctx.createLinearGradient(0, destY - 10, 0, destY + 125);
+      blendGrad.addColorStop(0, '#7cd4fb');
+      blendGrad.addColorStop(1, 'rgba(124, 212, 251, 0)');
+      ctx.fillStyle = blendGrad;
+      ctx.fillRect(0, destY - 10, WORLD_W, 135);
+    }
+
+    // Subtle right-edge bounce wall visual cue matching the stone wall
+    ctx.save();
+    const wallGrad = ctx.createLinearGradient(RIGHT_WALL_X, 0, WORLD_W, 0);
+    wallGrad.addColorStop(0, 'rgba(196, 142, 98, 0.92)');
+    wallGrad.addColorStop(1, 'rgba(130, 86, 56, 0.98)');
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(RIGHT_WALL_X, 240, WORLD_W - RIGHT_WALL_X, GROUND_Y - 240);
+    ctx.strokeStyle = '#5c3a21';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(-300, GROUND_Y);
-    ctx.lineTo(WORLD_W + 300, GROUND_Y);
+    ctx.moveTo(RIGHT_WALL_X, 240);
+    ctx.lineTo(RIGHT_WALL_X, GROUND_Y);
     ctx.stroke();
-
-    ctx.font = '900 13px "Noto Sans JP", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(255, 70, 85, 0.3)';
-    ctx.fillRect(stage.spikeX - 82, GROUND_Y - 5, 164, 10);
-    ctx.fillStyle = '#fecdd3';
-    ctx.fillText('スパイク設置ポジション', stage.spikeX, GROUND_Y + 24);
-  }
-
-  private drawWindStreaks(ctx: CanvasRenderingContext2D, windAccelX: number) {
-    const dir = Math.sign(windAccelX);
-    ctx.save();
-    ctx.strokeStyle = 'rgba(224, 242, 254, 0.45)';
-    ctx.lineWidth = 2.5;
-    for (let i = 0; i < 9; i++) {
-      const y = 72 + i * 52;
-      const baseX =
-        (((i * 210 + this.windOffset * dir) % (WORLD_W + 200)) + (WORLD_W + 200)) %
-          (WORLD_W + 200) -
-        100;
-      ctx.beginPath();
-      ctx.moveTo(baseX, y);
-      ctx.lineTo(baseX + dir * 82, y);
-      ctx.stroke();
-    }
     ctx.restore();
-  }
 
-  private drawObstacles(ctx: CanvasRenderingContext2D, stage: StageConfig) {
-    for (const obs of stage.obstacles) {
-      ctx.save();
-      ctx.fillStyle = obs.color;
-      ctx.globalAlpha = 0.88;
-      ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+    // Clean stone floor + dark stylish bottom pedestal area behind the Stop button
+    const floorGrad = ctx.createLinearGradient(0, GROUND_Y, 0, WORLD_H);
+    floorGrad.addColorStop(0, '#334155');
+    floorGrad.addColorStop(0.14, '#1e293b');
+    floorGrad.addColorStop(1, '#0f172a');
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, GROUND_Y, WORLD_W, WORLD_H - GROUND_Y);
 
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
-
-      ctx.strokeStyle = obs.borderColor;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(obs.x + 2, obs.y + 2, obs.w - 4, obs.h - 4);
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 12px "Noto Sans JP", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(obs.label, obs.x + obs.w / 2, obs.y + obs.h / 2 + 4);
-      ctx.restore();
-    }
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, GROUND_Y);
+    ctx.lineTo(WORLD_W, GROUND_Y);
+    ctx.stroke();
   }
 
   private drawDustPuffs(ctx: CanvasRenderingContext2D, state: SimState) {
     ctx.save();
     for (const p of state.dustPuffs) {
-      const alpha = Math.max(0, 1 - p.life / p.maxLife) * 0.78;
+      const alpha = Math.max(0, 1 - p.life / p.maxLife) * 0.8;
       ctx.globalAlpha = alpha;
       ctx.fillStyle = p.color;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
     }
     ctx.restore();
   }
 
   /**
-   * STEP 1: Bounce Count Meter (0 | 1 | 2) divided cleanly into 3 zones with 2 vertical lines!
+   * STEP 1: Bounce Meter (0 | 1 | 2) with 2 clear vertical lines!
    */
   private drawBounceMeter(ctx: CanvasRenderingContext2D, state: SimState) {
-    const ox = state.sovaX + 14;
-    const oy = GROUND_Y - 122;
     const isSecond = state.phase === 'bounce2';
     const accent = isSecond ? '#facc15' : '#38bdf8';
 
-    const gw = 264;
-    const gh = 34;
-    const gx = ox - gw / 2;
-    const gy = oy - 165;
+    const gw = 396;
+    const gh = 50;
+    const gx = (WORLD_W - gw) / 2;
+    const gy = 270;
     const segW = gw / 3;
     const currentBounce = meterToBounce(state.oscBounce);
 
     ctx.save();
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(gx - 10, gy - 36, gw + 20, gh + 48);
+    // Rounded comic card backdrop
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.beginPath();
+    ctx.roundRect(gx - 14, gy - 44, gw + 28, gh + 62, 16);
+    ctx.fill();
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 3.5;
-    ctx.strokeRect(gx - 10, gy - 36, gw + 20, gh + 48);
+    ctx.lineWidth = 4;
+    ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 15px "Noto Sans JP", sans-serif';
+    ctx.font = '900 19px "Noto Sans JP", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
       isSecond ? '2発目 バウンス数 (速い!!)' : '1発目 バウンス数を選べ!!',
-      ox,
-      gy - 12
+      WORLD_W / 2,
+      gy - 15
     );
 
     const colors = ['#38bdf8', '#facc15', '#fb923c'];
@@ -218,17 +206,17 @@ export class TacticalRenderer {
 
     for (let i = 0; i < 3; i++) {
       ctx.fillStyle = colors[i];
-      ctx.globalAlpha = currentBounce === i ? 0.65 : 0.22;
+      ctx.globalAlpha = currentBounce === i ? 0.72 : 0.22;
       ctx.fillRect(gx + i * segW, gy, segW, gh);
       ctx.globalAlpha = 1;
       ctx.fillStyle = currentBounce === i ? '#ffffff' : '#cbd5e1';
-      ctx.font = '900 15px "Noto Sans JP", sans-serif';
-      ctx.fillText(labels[i], gx + i * segW + segW / 2, gy + 22);
+      ctx.font = '900 20px "Noto Sans JP", sans-serif';
+      ctx.fillText(labels[i], gx + i * segW + segW / 2, gy + 32);
     }
 
-    // 2 crisp vertical divider lines separating 0 | 1 | 2
+    // 2 bold white vertical lines
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 4;
     for (let d = 1; d <= 2; d++) {
       const lx = gx + d * segW;
       ctx.beginPath();
@@ -237,13 +225,17 @@ export class TacticalRenderer {
       ctx.stroke();
     }
 
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(gx, gy, gw, gh);
+
     // Moving needle
     const nx = gx + gw * state.oscBounce;
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(nx - 3.5, gy - 6, 7, gh + 12);
+    ctx.fillRect(nx - 4, gy - 7, 8, gh + 14);
     ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(nx - 3.5, gy - 6, 7, gh + 12);
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(nx - 4, gy - 7, 8, gh + 14);
     ctx.restore();
   }
 
@@ -251,42 +243,43 @@ export class TacticalRenderer {
    * STEP 2: Left-Right Sweeping Aim Line above Sova!
    */
   private drawOscillatingAimLine(ctx: CanvasRenderingContext2D, state: SimState) {
-    const ox = state.sovaX + 14;
-    const oy = GROUND_Y - 122;
+    const ox = state.sovaX + 20;
+    const oy = GROUND_Y - 178;
     const isSecond = state.phase === 'aim2';
     const color = isSecond ? '#facc15' : '#38bdf8';
-    const radius = 152;
+    const radius = 195;
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    // Semicircle sweep guide
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
     ctx.lineWidth = 5;
-    ctx.setLineDash([8, 8]);
+    ctx.setLineDash([9, 9]);
     ctx.beginPath();
-    ctx.arc(ox, oy, radius, -Math.PI * 0.87, -Math.PI * 0.13);
+    ctx.arc(ox, oy, radius, -Math.PI * 0.85, -Math.PI * 0.15);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Straight up 90° tick
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.lineWidth = 2.5;
+    // Straight up 90° center tick
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(ox, oy - radius + 12);
-    ctx.lineTo(ox, oy - radius - 14);
+    ctx.lineTo(ox, oy - radius - 16);
     ctx.stroke();
 
     const rad = (state.oscAngleDeg * Math.PI) / 180;
-    const ex = ox + Math.cos(rad) * (radius + 24);
-    const ey = oy - Math.sin(rad) * (radius + 24);
+    const ex = ox + Math.cos(rad) * (radius + 26);
+    const ey = oy - Math.sin(rad) * (radius + 26);
 
     ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 10;
+    ctx.lineWidth = 12;
     ctx.beginPath();
     ctx.moveTo(ox, oy);
     ctx.lineTo(ex, ey);
     ctx.stroke();
 
     ctx.strokeStyle = color;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 7;
     ctx.shadowColor = color;
     ctx.shadowBlur = 14;
     ctx.beginPath();
@@ -298,49 +291,53 @@ export class TacticalRenderer {
     ctx.rotate(-rad);
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.moveTo(14, 0);
-    ctx.lineTo(-10, -10);
-    ctx.lineTo(-10, 10);
+    ctx.moveTo(16, 0);
+    ctx.lineTo(-12, -12);
+    ctx.lineTo(-12, 12);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
+    // Label pill above arc
     ctx.save();
     const lockedB = isSecond ? state.lockedBounce2 : state.lockedBounce1;
     const label = isSecond
-      ? `2発目(速!!) 向き ${Math.round(state.oscAngleDeg)}° [バウンス:${lockedB}]`
+      ? `2発目(速!!) ${Math.round(state.oscAngleDeg)}° [バウンス:${lockedB}]`
       : `1発目 向き ${Math.round(state.oscAngleDeg)}° [バウンス:${lockedB}]`;
-    ctx.font = '900 15px "Noto Sans JP", sans-serif';
-    const tw = ctx.measureText(label).width + 22;
-    const bx = ox - tw / 2;
-    const by = oy - radius - 48;
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(bx, by, tw, 28);
+    ctx.font = '900 18px "Noto Sans JP", sans-serif';
+    const tw = ctx.measureText(label).width + 28;
+    const bx = WORLD_W / 2 - tw / 2;
+    const by = 225;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.beginPath();
+    ctx.roundRect(bx, by, tw, 38, 12);
+    ctx.fill();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(bx, by, tw, 28);
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
     ctx.fillStyle = color;
     ctx.textAlign = 'center';
-    ctx.fillText(label, ox, by + 19);
+    ctx.fillText(label, WORLD_W / 2, by + 25);
     ctx.restore();
   }
 
   /**
-   * STEP 3: 3-Tier Charge Gauge with 2 crisp vertical divider lines!
+   * STEP 3: 3-Stage Charge Gauge with 2 BOLD vertical divider lines!
    */
   private drawLockedLineAndChargeGauge(ctx: CanvasRenderingContext2D, state: SimState) {
-    const ox = state.sovaX + 14;
-    const oy = GROUND_Y - 122;
+    const ox = state.sovaX + 20;
+    const oy = GROUND_Y - 178;
     const isSecond = state.phase === 'charge2';
     const accent = isSecond ? '#facc15' : '#38bdf8';
     const lockedDeg = isSecond ? state.lockedAngle2 : state.lockedAngle1;
     const rad = (lockedDeg * Math.PI) / 180;
     const currentTier = meterToChargeTier(state.oscCharge);
-    const len = 75 + currentTier * 45;
+    const len = 85 + currentTier * 50;
 
+    // Locked angle line
     ctx.save();
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 6;
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
     ctx.moveTo(ox, oy);
@@ -348,29 +345,30 @@ export class TacticalRenderer {
     ctx.stroke();
     ctx.restore();
 
-    const gw = 270;
-    const gh = 34;
-    const gx = ox - gw / 2;
-    const gy = oy - 165;
+    const gw = 396;
+    const gh = 50;
+    const gx = (WORLD_W - gw) / 2;
+    const gy = 270;
     const segW = gw / 3;
 
     ctx.save();
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(gx - 10, gy - 36, gw + 20, gh + 56);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.beginPath();
+    ctx.roundRect(gx - 14, gy - 44, gw + 28, gh + 76, 16);
+    ctx.fill();
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 3.5;
-    ctx.strokeRect(gx - 10, gy - 36, gw + 20, gh + 56);
+    ctx.lineWidth = 4;
+    ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 15px "Noto Sans JP", sans-serif';
+    ctx.font = '900 19px "Noto Sans JP", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
       isSecond ? '2発目チャージ (速!!) ストップで発射!' : '1発目チャージ!! ストップで発射!',
-      ox,
-      gy - 12
+      WORLD_W / 2,
+      gy - 15
     );
 
-    // 3 clearly separated charge zones
     const tierColors = ['#38bdf8', '#22c55e', '#ff4655'];
     const tierLabels = ['チャージ 1', 'チャージ 2', 'チャージ 3'];
     for (let i = 0; i < 3; i++) {
@@ -380,7 +378,7 @@ export class TacticalRenderer {
       ctx.globalAlpha = 1;
     }
 
-    // Filled gauge bar up to current needle
+    // Active gauge bar
     const fillGrad = ctx.createLinearGradient(gx, gy, gx + gw, gy);
     fillGrad.addColorStop(0, '#38bdf8');
     fillGrad.addColorStop(0.5, '#22c55e');
@@ -388,68 +386,67 @@ export class TacticalRenderer {
     ctx.fillStyle = fillGrad;
     ctx.fillRect(gx, gy, gw * state.oscCharge, gh);
 
-    // TWO BOLD VERTICAL DIVIDER LINES dividing the gauge into 3 clear stages!
+    // TWO BOLD VERTICAL DIVIDER LINES clearly showing the 3 charge tiers!
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 5;
     for (let d = 1; d <= 2; d++) {
       const lx = gx + d * segW;
       ctx.beginPath();
-      ctx.moveTo(lx, gy - 2);
-      ctx.lineTo(lx, gy + gh + 2);
+      ctx.moveTo(lx, gy - 3);
+      ctx.lineTo(lx, gy + gh + 3);
       ctx.stroke();
     }
 
-    // Outer frame for gauge track
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.lineWidth = 2.5;
     ctx.strokeRect(gx, gy, gw, gh);
 
-    // Tier labels beneath each of the 3 zones
     for (let i = 0; i < 3; i++) {
       const isActive = currentTier === i + 1;
       ctx.fillStyle = isActive ? '#fde047' : '#cbd5e1';
-      ctx.font = '900 12px "Noto Sans JP", sans-serif';
-      ctx.fillText(tierLabels[i], gx + i * segW + segW / 2, gy + gh + 15);
+      ctx.font = '900 15px "Noto Sans JP", sans-serif';
+      ctx.fillText(tierLabels[i], gx + i * segW + segW / 2, gy + gh + 22);
     }
 
     // Moving needle
     const nx = gx + gw * state.oscCharge;
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(nx - 3.5, gy - 6, 7, gh + 12);
+    ctx.fillRect(nx - 4, gy - 7, 8, gh + 14);
     ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(nx - 3.5, gy - 6, 7, gh + 12);
-
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(nx - 4, gy - 7, 8, gh + 14);
     ctx.restore();
   }
 
-  private drawPlantingGauge(ctx: CanvasRenderingContext2D, state: SimState, stage: StageConfig) {
-    const cx = stage.spikeX;
-    const cy = GROUND_Y - 195;
-    const bw = 220;
-    const bh = 22;
+  private drawPlantingGauge(ctx: CanvasRenderingContext2D, state: SimState) {
+    const gw = 320;
+    const gh = 28;
+    const gx = (WORLD_W - gw) / 2;
+    const gy = 390;
 
     ctx.save();
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(cx - bw / 2 - 8, cy - 34, bw + 16, bh + 44);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.beginPath();
+    ctx.roundRect(gx - 14, gy - 42, gw + 28, gh + 56, 14);
+    ctx.fill();
     ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(cx - bw / 2 - 8, cy - 34, bw + 16, bh + 44);
+    ctx.lineWidth = 4;
+    ctx.stroke();
 
     ctx.fillStyle = '#fde047';
-    ctx.font = '900 15px "Noto Sans JP", sans-serif';
+    ctx.font = '900 19px "Noto Sans JP", sans-serif';
     ctx.textAlign = 'center';
     const dots = '.'.repeat(1 + (Math.floor(performance.now() / 180) % 3));
-    ctx.fillText(`ピピピッ！スパイク設置中${dots}`, cx, cy - 11);
+    ctx.fillText(`ピピピッ！スパイク設置中${dots}`, WORLD_W / 2, gy - 14);
 
     ctx.fillStyle = '#1e293b';
-    ctx.fillRect(cx - bw / 2, cy, bw, bh);
+    ctx.fillRect(gx, gy, gw, gh);
     ctx.fillStyle = '#facc15';
-    ctx.fillRect(cx - bw / 2, cy, bw * state.plantProgress, bh);
+    ctx.fillRect(gx, gy, gw * state.plantProgress, gh);
 
     ctx.fillStyle = '#0f172a';
-    ctx.font = '900 13px "Rajdhani", sans-serif';
-    ctx.fillText(`${Math.round(state.plantProgress * 100)}%`, cx, cy + 16);
+    ctx.font = '900 16px "Rajdhani", sans-serif';
+    ctx.fillText(`${Math.round(state.plantProgress * 100)}%`, WORLD_W / 2, gy + 20);
     ctx.restore();
   }
 
@@ -462,85 +459,88 @@ export class TacticalRenderer {
   ) {
     if (!text) return;
     ctx.save();
-    ctx.font = '900 13.5px "Noto Sans JP", sans-serif';
-    const padX = 13;
-    const tw = ctx.measureText(text).width + padX * 2;
-    const th = 29;
-    const bx = x - tw / 2;
-    const by = y - th;
+    ctx.font = '900 16px "Noto Sans JP", sans-serif';
+    const padX = 16;
+    const tw = Math.min(WORLD_W - 28, ctx.measureText(text).width + padX * 2);
+    const th = 38;
+    const bx = Math.max(14, Math.min(WORLD_W - tw - 14, x - tw / 2));
+    const by = Math.max(92, y - th);
 
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = borderColor;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.roundRect(bx, by, tw, th, 12);
+    ctx.roundRect(bx, by, tw, th, 14);
     ctx.fill();
     ctx.stroke();
 
+    const tipX = Math.max(bx + 20, Math.min(bx + tw - 20, x));
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.moveTo(x - 6, by + th - 1);
-    ctx.lineTo(x + 6, by + th - 1);
-    ctx.lineTo(x, by + th + 8);
+    ctx.moveTo(tipX - 8, by + th - 1);
+    ctx.lineTo(tipX + 8, by + th - 1);
+    ctx.lineTo(tipX, by + th + 10);
     ctx.closePath();
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(x - 6, by + th);
-    ctx.lineTo(x, by + th + 8);
-    ctx.lineTo(x + 6, by + th);
+    ctx.moveTo(tipX - 8, by + th);
+    ctx.lineTo(tipX, by + th + 10);
+    ctx.lineTo(tipX + 8, by + th);
     ctx.stroke();
 
     ctx.fillStyle = '#0f172a';
     ctx.textAlign = 'center';
-    ctx.fillText(text, x, by + 19);
+    ctx.fillText(text, bx + tw / 2, by + 25, tw - 18);
     ctx.restore();
   }
 
-  private drawSpike(ctx: CanvasRenderingContext2D, state: SimState, stage: StageConfig, assets: GameAssets) {
-    const sx = stage.spikeX;
+  private drawSpike(ctx: CanvasRenderingContext2D, state: SimState, assets: GameAssets) {
+    const sx = SPIKE_X;
     const sy = GROUND_Y;
 
     const pulse = (performance.now() * 0.0024) % 1;
     ctx.save();
     ctx.strokeStyle = state.spikeDefused
       ? 'rgba(56, 189, 248, 0.45)'
-      : `rgba(255, 70, 85, ${(1 - pulse) * 0.78})`;
-    ctx.lineWidth = 3;
+      : `rgba(255, 70, 85, ${(1 - pulse) * 0.85})`;
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.ellipse(sx, sy - 4, 22 + pulse * 78, 8 + pulse * 18, 0, 0, Math.PI * 2);
+    ctx.ellipse(sx, sy - 4, 24 + pulse * 86, 8 + pulse * 20, 0, 0, Math.PI * 2);
     ctx.stroke();
 
     if (assets.spike) {
-      const drawH = 68;
+      const drawH = 88;
       const drawW = (assets.spike.width / assets.spike.height) * drawH;
-      ctx.drawImage(assets.spike, sx - drawW / 2, sy - drawH + 2, drawW, drawH);
+      ctx.drawImage(assets.spike, sx - drawW / 2, sy - drawH + 4, drawW, drawH);
     } else {
       ctx.fillStyle = '#111827';
-      ctx.fillRect(sx - 14, sy - 50, 28, 50);
+      ctx.fillRect(sx - 18, sy - 65, 36, 65);
     }
 
     if (state.brimState === 'defusing' && state.brimAlive) {
       ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.moveTo(state.brimX - 28, GROUND_Y - 72);
-      ctx.lineTo(sx, sy - 34);
+      ctx.moveTo(state.brimX - 36, GROUND_Y - 108);
+      ctx.lineTo(sx, sy - 45);
       ctx.stroke();
 
-      const bw = 156;
-      const bh = 16;
-      const bx = sx - bw / 2;
-      const by = sy - 205;
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(bx - 6, by - 22, bw + 12, bh + 30);
+      const bw = 240;
+      const bh = 22;
+      const bx = WORLD_W / 2 - bw / 2;
+      const by = 370;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(bx - 12, by - 36, bw + 24, bh + 48, 12);
+      ctx.fill();
       ctx.strokeStyle = '#ff4655';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(bx - 6, by - 22, bw + 12, bh + 30);
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
 
       ctx.fillStyle = '#fef08a';
-      ctx.font = '900 13px "Noto Sans JP", sans-serif';
+      ctx.font = '900 17px "Noto Sans JP", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`ブリム解除中!! ${Math.round(state.defuseProgress * 100)}%`, sx, by - 6);
+      ctx.fillText(`ブリム解除中!! ${Math.round(state.defuseProgress * 100)}%`, WORLD_W / 2, by - 10);
 
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(bx, by, bw, bh);
@@ -549,13 +549,13 @@ export class TacticalRenderer {
     }
 
     if (state.spikeExploded) {
-      const grad = ctx.createRadialGradient(sx, sy - 20, 10, sx, sy - 20, 220);
-      grad.addColorStop(0, 'rgba(56, 189, 248, 0.92)');
-      grad.addColorStop(0.5, 'rgba(250, 204, 21, 0.45)');
+      const grad = ctx.createRadialGradient(sx, sy - 30, 14, sx, sy - 30, 260);
+      grad.addColorStop(0, 'rgba(56, 189, 248, 0.95)');
+      grad.addColorStop(0.5, 'rgba(250, 204, 21, 0.5)');
       grad.addColorStop(1, 'rgba(15, 25, 35, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(sx, sy - 20, 220, 0, Math.PI * 2);
+      ctx.arc(sx, sy - 30, 260, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -583,17 +583,18 @@ export class TacticalRenderer {
     ctx.save();
     ctx.translate(x, y);
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+    // Soft grounded shadow
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(0, 0, alive ? 46 : 58, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 2, alive ? 64 : 76, 13, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.save();
     if (!alive && ragdoll.active) {
-      ctx.translate(0, -64 + ragdoll.offsetY);
+      ctx.translate(0, -90 + ragdoll.offsetY);
       ctx.rotate(ragdoll.rot);
       ctx.filter = 'brightness(0.45) contrast(1.35)';
-      ctx.translate(0, 64);
+      ctx.translate(0, 90);
     } else {
       ctx.translate(0, -hopY);
       ctx.scale(flipX ? -1 : 1, squishScaleY);
@@ -601,44 +602,48 @@ export class TacticalRenderer {
 
     if (sprite) {
       const w = (sprite.width / sprite.height) * targetH;
-      ctx.drawImage(sprite, -w / 2, -targetH + 6, w, targetH);
+      ctx.drawImage(sprite, -w / 2, -targetH + 8, w, targetH);
     } else {
       ctx.fillStyle = accentColor;
-      ctx.fillRect(-26, -targetH, 52, targetH);
+      ctx.fillRect(-35, -targetH, 70, targetH);
     }
     ctx.restore();
 
-    const drawHeightNow = alive ? targetH * squishScaleY + hopY : 68 - Math.min(0, ragdoll.offsetY);
+    const drawHeightNow = alive ? targetH * squishScaleY + hopY : 86 - Math.min(0, ragdoll.offsetY);
 
     if (!hideHud) {
-      const barW = 86;
-      const barY = -drawHeightNow - 18;
-      ctx.fillStyle = 'rgba(15, 25, 35, 0.88)';
-      ctx.fillRect(-barW / 2 - 4, barY - 14, barW + 8, 25);
+      const barW = 112;
+      const barY = -drawHeightNow - 22;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(-barW / 2 - 6, barY - 16, barW + 12, 30, 8);
+      ctx.fill();
       ctx.fillStyle = alive ? accentColor : '#94a3b8';
-      ctx.font = '900 11px "Noto Sans JP", sans-serif';
+      ctx.font = '900 13px "Noto Sans JP", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(alive ? `${label} (${hp})` : `${label} [ダウン]`, 0, barY - 3);
+      ctx.fillText(alive ? `${label} (${hp})` : `${label} [ダウン]`, 0, barY - 2);
 
       ctx.fillStyle = '#1e293b';
-      ctx.fillRect(-barW / 2, barY + 2, barW, 5);
+      ctx.fillRect(-barW / 2, barY + 4, barW, 6);
       ctx.fillStyle = accentColor;
-      ctx.fillRect(-barW / 2, barY + 2, barW * Math.max(0, hp / maxHp), 5);
+      ctx.fillRect(-barW / 2, barY + 4, barW * Math.max(0, hp / maxHp), 6);
     }
 
     ctx.restore();
 
     if (speech) {
-      const bubbleY = hideHud ? y - drawHeightNow - 12 : y - drawHeightNow - 44;
+      const bubbleY = hideHud ? y - drawHeightNow - 16 : y - drawHeightNow - 52;
       this.drawSpeechBubble(ctx, x, bubbleY, speech, accentColor);
     }
   }
 
   private drawSova(ctx: CanvasRenderingContext2D, state: SimState, assets: GameAssets) {
+    if (state.sovaX < -150) return;
+
     const isCrouching = state.phase === 'planting' || state.phase === 'ready';
     const sprite = isCrouching && assets.sovaPlant ? assets.sovaPlant : assets.sova;
-    const jitterX = state.phase === 'planting' ? Math.sin(performance.now() * 0.06) * 2.8 : 0;
-    const runHop = state.sovaRunning ? Math.abs(Math.sin(performance.now() * 0.025)) * 18 : 0;
+    const jitterX = state.phase === 'planting' ? Math.sin(performance.now() * 0.06) * 3 : 0;
+    const runHop = state.sovaRunning ? Math.abs(Math.sin(performance.now() * 0.026)) * 22 : 0;
 
     const showSpeech =
       state.phase === 'planting' ||
@@ -651,13 +656,13 @@ export class TacticalRenderer {
       sprite,
       state.sovaX + jitterX,
       state.sovaY,
-      isCrouching ? 160 : 176,
+      isCrouching ? 215 : 265,
       state.sovaFacing === -1,
       state.sovaAlive,
       state.sovaRagdoll,
       runHop,
       1.0,
-      'ソーヴァ(自分)',
+      'ソーヴァ',
       state.sovaHp,
       85,
       '#38bdf8',
@@ -672,19 +677,19 @@ export class TacticalRenderer {
     const isTeabag = state.brimState === 'celebrating' && state.brimAlive;
     const isDefusing = state.brimState === 'defusing' && state.brimAlive;
     const squishY = isTeabag
-      ? 0.7 + Math.abs(Math.sin(performance.now() * 0.024)) * 0.3
+      ? 0.72 + Math.abs(Math.sin(performance.now() * 0.024)) * 0.28
       : isDefusing
       ? 0.84
       : 1.0;
     const runHop =
-      state.brimState === 'running' ? Math.abs(Math.sin(performance.now() * 0.022)) * 14 : 0;
+      state.brimState === 'running' ? Math.abs(Math.sin(performance.now() * 0.022)) * 18 : 0;
 
     this.drawSpriteCharacter(
       ctx,
       assets.brimstone,
       state.brimX,
       state.brimY,
-      172,
+      255,
       false,
       state.brimAlive,
       state.brimRagdoll,
@@ -701,13 +706,13 @@ export class TacticalRenderer {
       ctx.save();
       ctx.fillStyle = `rgba(254, 240, 138, ${state.brimMuzzleFlash})`;
       ctx.beginPath();
-      ctx.arc(state.brimX - 74, GROUND_Y - 102, 26 * state.brimMuzzleFlash, 0, Math.PI * 2);
+      ctx.arc(state.brimX - 104, GROUND_Y - 150, 34 * state.brimMuzzleFlash, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#ff4655';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.moveTo(state.brimX - 74, GROUND_Y - 102);
-      ctx.lineTo(state.sovaX + 20, GROUND_Y - 90);
+      ctx.moveTo(state.brimX - 104, GROUND_Y - 150);
+      ctx.lineTo(state.sovaX + 20, GROUND_Y - 135);
       ctx.stroke();
       ctx.restore();
     }
@@ -720,9 +725,9 @@ export class TacticalRenderer {
     if (arrow.trail.length > 1) {
       ctx.save();
       ctx.strokeStyle = color;
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 5;
       ctx.shadowColor = color;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 12;
       ctx.beginPath();
       arrow.trail.forEach((pt, i) => {
         if (i === 0) ctx.moveTo(pt.x, pt.y);
@@ -733,27 +738,45 @@ export class TacticalRenderer {
     }
 
     if (arrow.active) {
-      const angle = Math.atan2(arrow.vy, arrow.vx);
-      ctx.save();
-      ctx.translate(arrow.x, arrow.y);
-      ctx.rotate(angle);
-      ctx.strokeStyle = '#ffffff';
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 14;
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(-22, 0);
-      ctx.lineTo(16, 0);
-      ctx.stroke();
+      if (arrow.y < 14) {
+        const altM = Math.max(1, Math.round((14 - arrow.y) / 14));
+        const cx = Math.max(66, Math.min(WORLD_W - 66, arrow.x));
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.beginPath();
+        ctx.roundRect(cx - 56, 76, 112, 30, 8);
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.font = '900 13px "Noto Sans JP", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`↑ ${arrow.index}発目 ${altM}m`, cx, 96);
+        ctx.restore();
+      } else {
+        const angle = Math.atan2(arrow.vy, arrow.vx);
+        ctx.save();
+        ctx.translate(arrow.x, arrow.y);
+        ctx.rotate(angle);
+        ctx.strokeStyle = '#ffffff';
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 16;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(-26, 0);
+        ctx.lineTo(18, 0);
+        ctx.stroke();
 
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(22, 0);
-      ctx.lineTo(6, -8);
-      ctx.lineTo(6, 8);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(26, 0);
+        ctx.lineTo(6, -10);
+        ctx.lineTo(6, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
     if (arrow.exploded && arrow.hitTarget !== 'out_of_bounds') {
@@ -767,13 +790,13 @@ export class TacticalRenderer {
         const grad = ctx.createRadialGradient(
           arrow.explodeX,
           arrow.explodeY,
-          4,
+          6,
           arrow.explodeX,
           arrow.explodeY,
           r
         );
         grad.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
-        grad.addColorStop(0.45, `rgba(56, 189, 248, ${alpha * 0.72})`);
+        grad.addColorStop(0.45, `rgba(56, 189, 248, ${alpha * 0.75})`);
         grad.addColorStop(1, `rgba(14, 165, 233, 0)`);
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -781,13 +804,13 @@ export class TacticalRenderer {
         ctx.fill();
 
         ctx.strokeStyle = `rgba(250, 204, 21, ${alpha})`;
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 4.5;
         ctx.beginPath();
         ctx.arc(arrow.explodeX, arrow.explodeY, r, 0, Math.PI * 2);
         ctx.stroke();
 
         ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 3;
         for (let i = 0; i < 7; i++) {
           const a = (i / 7) * Math.PI * 2 + age * 9;
           ctx.beginPath();
@@ -810,7 +833,7 @@ export class TacticalRenderer {
       const alpha = Math.max(0, 1 - ft.life / ft.maxLife);
       ctx.globalAlpha = alpha;
       ctx.font = `900 ${ft.size}px "Noto Sans JP", sans-serif`;
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 6;
       ctx.strokeStyle = '#0f172a';
       ctx.strokeText(ft.text, ft.x, ft.y);
       ctx.fillStyle = ft.color;
@@ -821,109 +844,83 @@ export class TacticalRenderer {
 
   private drawComicSpeedLines(ctx: CanvasRenderingContext2D, intensity: number) {
     ctx.save();
-    ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.6, intensity)})`;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.55, intensity)})`;
     ctx.lineWidth = 3;
     const cx = WORLD_W / 2;
-    const cy = WORLD_H / 2;
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2 + intensity * 2;
+    const cy = WORLD_H * 0.45;
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2 + intensity * 2;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * 340, cy + Math.sin(a) * 210);
-      ctx.lineTo(cx + Math.cos(a) * 820, cy + Math.sin(a) * 520);
+      ctx.moveTo(cx + Math.cos(a) * 190, cy + Math.sin(a) * 260);
+      ctx.lineTo(cx + Math.cos(a) * 460, cy + Math.sin(a) * 620);
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  private drawScreenSpaceHud(ctx: CanvasRenderingContext2D, state: SimState, stage: StageConfig) {
+  private drawHudOverlays(ctx: CanvasRenderingContext2D, state: SimState) {
     ctx.save();
 
-    // Offscreen high-altitude arrow trackers
-    for (const arrow of state.arrows) {
-      if (!arrow.active) continue;
-      const sx = (arrow.x - state.camX) * state.camZoom + WORLD_W / 2;
-      const sy = (arrow.y - state.camY) * state.camZoom + WORLD_H / 2;
-      if (sy < 18) {
-        const color = arrow.index === 1 ? '#38bdf8' : '#facc15';
-        const altM = Math.max(1, Math.round((18 - sy) / 14));
-        const cx = Math.max(70, Math.min(WORLD_W - 70, sx));
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(cx - 58, 12, 116, 28);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(cx - 58, 12, 116, 28);
-        ctx.fillStyle = color;
-        ctx.font = '900 13px "Noto Sans JP", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`↑ ${arrow.index}発目 ${altM}m`, cx, 30);
-      }
-    }
-
-    // Offscreen Ally Scream Bubble on left edge if hit by friendly fire!
-    if (state.allySpeech) {
-      ctx.fillStyle = '#fef08a';
-      ctx.fillRect(16, WORLD_H - 135, 340, 42);
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 3.5;
-      ctx.strokeRect(16, WORLD_H - 135, 340, 42);
-      ctx.fillStyle = '#0f172a';
-      ctx.font = '900 14px "Noto Sans JP", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(`← 味方: ${state.allySpeech}`, 28, WORLD_H - 109);
-    }
-
-    // Brimstone Approach Countdown (during aiming phases)
-    if (
+    // Show Brimstone warning countdown only once player is aiming & gets under 11s
+    const isAimPhase =
       state.phase === 'bounce1' ||
       state.phase === 'aim1' ||
       state.phase === 'charge1' ||
       state.phase === 'bounce2' ||
       state.phase === 'aim2' ||
-      state.phase === 'charge2'
-    ) {
-      const urgent = state.brimCountdown < 3.2;
-      const bx = WORLD_W / 2 - 175;
-      const by = 12;
-      ctx.fillStyle = urgent ? 'rgba(220, 38, 38, 0.94)' : 'rgba(15, 23, 42, 0.9)';
-      ctx.fillRect(bx, by, 350, 38);
+      state.phase === 'charge2';
+
+    if (isAimPhase && state.brimCountdown <= 11.0) {
+      const urgent = state.brimCountdown < 4.5;
+      const bw = 310;
+      const bx = (WORLD_W - bw) / 2;
+      const by = 115;
+      ctx.fillStyle = urgent ? 'rgba(220, 38, 38, 0.94)' : 'rgba(15, 23, 42, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, 38, 999);
+      ctx.fill();
       ctx.strokeStyle = urgent ? '#fef08a' : '#fb923c';
       ctx.lineWidth = 3;
-      ctx.strokeRect(bx, by, 350, 38);
+      ctx.stroke();
 
       ctx.fillStyle = '#ffffff';
       ctx.font = '900 15px "Noto Sans JP", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(
-        `ブリムストーン到着まで あと ${state.brimCountdown.toFixed(1)}秒`,
-        WORLD_W / 2,
-        by + 25
-      );
+      ctx.fillText(`ブリム接近中!! あと ${state.brimCountdown.toFixed(1)}秒`, WORLD_W / 2, by + 24);
     }
 
-    if (stage.windAccelX !== 0 && state.phase !== 'planting' && state.phase !== 'ready') {
-      ctx.fillStyle = '#0369a1';
-      ctx.fillRect(16, 14, 184, 28);
-      ctx.fillStyle = '#e0f2fe';
-      ctx.font = '900 13px "Noto Sans JP", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`← 強風 (${stage.windAccelX})`, 108, 33);
+    // Left-edge Ally Scream Bubble when friendly fire happens offscreen!
+    if (state.allySpeech) {
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.roundRect(14, 535, 310, 44, 12);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 14px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`← 味方: ${state.allySpeech}`, 26, 563);
     }
 
-    // Kill Feed
-    state.killFeed.slice(0, 3).forEach((kf, idx) => {
-      const y = 14 + idx * 36;
-      const w = 270;
-      const x = WORLD_W - w - 14;
-      ctx.fillStyle = kf.isTeamKill || kf.isSelf ? '#ca8a04' : '#0f172a';
-      ctx.fillRect(x, y, w, 30);
+    // Kill Feed (compact top-right below outcomes button)
+    state.killFeed.slice(0, 2).forEach((kf, idx) => {
+      const y = 78 + idx * 36;
+      const w = 248;
+      const x = WORLD_W - w - 12;
+      ctx.fillStyle = kf.isTeamKill || kf.isSelf ? '#ca8a04' : 'rgba(15, 23, 42, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, 30, 6);
+      ctx.fill();
       ctx.strokeStyle = kf.isTeamKill || kf.isSelf ? '#fef08a' : '#ff4655';
       ctx.lineWidth = 2.5;
-      ctx.strokeRect(x, y, w, 30);
+      ctx.stroke();
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = '900 13px "Noto Sans JP", sans-serif';
+      ctx.font = '900 12.5px "Noto Sans JP", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`${kf.killer}  ⚡  ${kf.victim}`, x + w / 2, y + 20);
+      ctx.fillText(`${kf.killer} ⚡ ${kf.victim}`, x + w / 2, y + 20);
     });
 
     ctx.restore();

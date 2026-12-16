@@ -1,165 +1,43 @@
-import { ChargeTier, OutcomeId, OutcomeRecord, StageConfig } from './types';
+import { ChargeTier, OutcomeId, OutcomeRecord } from './types';
 
-export const WORLD_W = 1280;
-export const WORLD_H = 720;
-export const GROUND_Y = 605;
-export const GRAVITY = 360;
+// Vertical 9:16 Smartphone Fullscreen World
+export const WORLD_W = 540;
+export const WORLD_H = 960;
+export const GROUND_Y = 748;
+export const SPIKE_X = 270;
+export const RIGHT_WALL_X = 508; // Matches sandstone wall on right edge of vertical background
+export const GRAVITY = 420;
 
-// 3 clear charge tiers:
-// Tier 1: ~3.0s hang time (self-shock danger if waiting!)
-// Tier 2: ~5.5s hang time (2nd shot sync!)
-// Tier 3: ~7.5s hang time (1st shot high arc!)
+// 3 clear charge tiers
+// Tier 1: ~3.1s hang time (self-shock trap if waiting!)
+// Tier 2: ~5.1s hang time (2nd shot sync!)
+// Tier 3: ~7.0s hang time (1st shot high arc!)
 export const CHARGE_TIER_SPEEDS: Record<ChargeTier, number> = {
-  1: 540,
-  2: 990,
-  3: 1350,
+  1: 650,
+  2: 1080,
+  3: 1480,
 };
 
-export const SHOCK_BLAST_RADIUS = 136;
+export const BRIM_MAX_WAIT_TIME = 18.0; // Plenty of time to aim 6 meters comfortably!
+export const DEFUSE_DURATION = 5.4;
+
+export const SHOCK_BLAST_RADIUS = 122;
 export const SHOCK_MAX_DAMAGE = 90;
 
 export const PLANT_QUOTES = [
   'ピピピ…動画で見た最強定点やるかw',
-  'ピピピ…これ決めたら絶対MVPだろ俺！',
+  'ピピピ…これ決めたらMVP確定だろ俺！',
   'ピピピ…ブリムストーン来る前に仕込むぞ！',
   'ピピピ…バウンス何回だっけ…まあヨシ！',
-];
-
-export const STAGES: StageConfig[] = [
-  {
-    id: 'ascent_a',
-    name: 'アセント Aサイト',
-    subtitle: '王道の青空＆壁反射',
-    difficulty: 'ふつう',
-    windAccelX: 0,
-    spikeX: 650,
-    allyX: 165,
-    retreatX: 195,
-    brimSpawnX: 1230,
-    brimApproachTime: 9.2,
-    defuseDuration: 5.0,
-    skyTint: 'rgba(255, 245, 220, 0.05)',
-    obstacles: [
-      {
-        id: 'gen_box',
-        label: 'ジェネレーター',
-        x: 410,
-        y: 470,
-        w: 92,
-        h: 135,
-        color: '#2b3b4b',
-        borderColor: '#38bdf8',
-        kind: 'box',
-      },
-      {
-        id: 'right_wall',
-        label: 'ヘヴン壁',
-        x: 985,
-        y: 195,
-        w: 44,
-        h: 255,
-        color: '#3a4654',
-        borderColor: '#ff4655',
-        kind: 'wall',
-      },
-    ],
-  },
-  {
-    id: 'bind_a',
-    name: 'バインド Aサイト',
-    subtitle: '低い屋根！バウンス必須',
-    difficulty: 'ムズい',
-    windAccelX: 0,
-    spikeX: 665,
-    allyX: 160,
-    retreatX: 195,
-    brimSpawnX: 1230,
-    brimApproachTime: 8.8,
-    defuseDuration: 5.0,
-    skyTint: 'rgba(255, 190, 100, 0.13)',
-    obstacles: [
-      {
-        id: 'roof_slab',
-        label: '低い屋根 (バウンス!)',
-        x: 510,
-        y: 115,
-        w: 315,
-        h: 34,
-        color: '#5a3e28',
-        borderColor: '#fbbf24',
-        kind: 'ceiling',
-      },
-      {
-        id: 'truck_box',
-        label: 'トラック',
-        x: 400,
-        y: 470,
-        w: 110,
-        h: 135,
-        color: '#3c4a3e',
-        borderColor: '#a3e635',
-        kind: 'box',
-      },
-      {
-        id: 'lamps_wall',
-        label: 'ランプ壁',
-        x: 985,
-        y: 165,
-        w: 42,
-        h: 270,
-        color: '#4a3d33',
-        borderColor: '#ff4655',
-        kind: 'wall',
-      },
-    ],
-  },
-  {
-    id: 'haven_c',
-    name: 'ヘイヴン Cサイト',
-    subtitle: '強風＆ブリム接近',
-    difficulty: '鬼畜',
-    windAccelX: -48,
-    spikeX: 665,
-    allyX: 205,
-    retreatX: 215,
-    brimSpawnX: 1230,
-    brimApproachTime: 8.2,
-    defuseDuration: 4.8,
-    skyTint: 'rgba(100, 170, 240, 0.12)',
-    obstacles: [
-      {
-        id: 'c_box',
-        label: 'デフォルト箱',
-        x: 425,
-        y: 470,
-        w: 90,
-        h: 135,
-        color: '#2e3846',
-        borderColor: '#38bdf8',
-        kind: 'box',
-      },
-      {
-        id: 'back_wall',
-        label: 'Cバック壁',
-        x: 985,
-        y: 170,
-        w: 44,
-        h: 280,
-        color: '#374151',
-        borderColor: '#ff4655',
-        kind: 'wall',
-      },
-    ],
-  },
 ];
 
 export const OUTCOMES: Record<OutcomeId, OutcomeRecord> = {
   double_shock_kill: {
     id: 'double_shock_kill',
-    title: '神ダブルショック!! ブリムストーン丸焦げ昇天!!',
+    title: '神ダブルショック!! ブリム丸焦げ昇天!!',
     badge: '大勝利 // MVP確定',
     isVictory: true,
-    subtitle: '解除中のブリムストーンの頭上に2発ともド直撃！ヒゲごと吹っ飛んでラウンド完全勝利！',
+    subtitle: '解除中のブリムストーンの頭上に2発ともド直撃！ヒゲごと吹っ飛んで完全勝利！',
     chatLines: [
       { sender: 'ソーヴァ(自分)', team: 'ally', text: 'はっはっは！すべて計算通り（目押し魂）' },
       { sender: '味方(セージ)', team: 'ally', text: 'うおおおマジで2発当てた!! 神ソーヴァすぎ!!' },
@@ -168,21 +46,21 @@ export const OUTCOMES: Record<OutcomeId, OutcomeRecord> = {
   },
   single_hit_defused: {
     id: 'single_hit_defused',
-    title: '1発だけ命中…ブリムがヒゲ焦がしつつ解除完了!!',
+    title: '1発だけ命中…ブリムが屈伸しながら解除!!',
     badge: '惜しすぎる // 屈伸された',
     isVictory: false,
-    subtitle: '1発は当てたが2発目が外れ、HP残りで耐えたブリムストーンが高速屈伸しながら解除！',
+    subtitle: '1発は当てたが2発目が外れ、HP残りで耐えたブリムストーンが高速屈伸しながら解除完了！',
     chatLines: [
-      { sender: 'ブリムストーン', team: 'enemy', text: 'アッツ!! 痛ぇな小僧！だがまだ戦えるわい！屈伸シュッシュッ！' },
+      { sender: 'ブリムストーン', team: 'enemy', text: 'アッツ!! 痛ぇな小僧！だがまだ耐えるわい！屈伸シュッシュッ！' },
       { sender: '味方(セージ)', team: 'ally', text: '惜しいぃぃ!! あと1発当たってれば勝ってたのに!!' },
     ],
   },
   killed_by_brim: {
     id: 'killed_by_brim',
-    title: 'モタモタしすぎ!! ブリムストーンに普通に撃ち殺された!!',
+    title: '待ちすぎ!! ブリムストーンに普通に撃ち殺された!!',
     badge: '待ちすぎ // 蜂の巣',
     isVictory: false,
-    subtitle: 'タイミングを待ちすぎて弓を構えたまま現場に突入したブリムストーンに即射殺された！',
+    subtitle: 'あまりにもモタモタしすぎて、現場に到着したブリムストーンに即射殺されてしまった！',
     chatLines: [
       { sender: 'ブリムストーン', team: 'enemy', text: 'お前スパイクの上で何ボサッと空見上げとるんじゃ!! ズドン!!' },
       { sender: '味方(セージ)', team: 'ally', text: '弓しまって銃撃てやwwww' },
@@ -203,10 +81,10 @@ export const OUTCOMES: Record<OutcomeId, OutcomeRecord> = {
   },
   ally_teamkill: {
     id: 'ally_teamkill',
-    title: '味方にド直撃!! フレンドリーファイアで即通報!!',
+    title: '左の味方にド直撃!! フレンドリーファイアで即通報!!',
     badge: '味方キル // REPORT x4',
     isVictory: false,
-    subtitle: '左メインで援護していた味方に直撃して味方が黒焦げ昇天！チームチャット大炎上！',
+    subtitle: '左メインで援護していた味方に矢が直撃して味方が黒焦げ昇天！チームチャット大炎上！',
     chatLines: [
       { sender: '味方(セージ)', team: 'ally', text: 'ギャアアア!! おいソーヴァ俺はブリムじゃねえぞ!!' },
       { sender: 'ブリムストーン', team: 'enemy', text: '味方減らしてくれて助かるわい！ガハハハ！' },
@@ -229,10 +107,10 @@ export const OUTCOMES: Record<OutcomeId, OutcomeRecord> = {
     title: '着弾早すぎ!! ブリムが来る前に花火終了!!',
     badge: '早すぎ // 空振り花火',
     isVictory: false,
-    subtitle: 'ブリムストーンが到着する前にスパイクの上で爆発完了。おじさんは余裕で解除した！',
+    subtitle: 'ブリムストーンが到着する前にスパイクの上で爆発終了。おじさんは余裕で解除した！',
     chatLines: [
       { sender: 'ブリムストーン', team: 'enemy', text: 'おっ派手な花火じゃな！終わったか？じゃあ解除するわいw' },
-      { sender: '味方(セージ)', team: 'ally', text: 'もっと高チャージ（3段階目）で高く撃って滞空時間かせごう！' },
+      { sender: '味方(セージ)', team: 'ally', text: 'もっと高チャージ（チャージ3）で高く撃って滞空時間かせごう！' },
     ],
   },
   too_late_defused: {

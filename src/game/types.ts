@@ -1,34 +1,6 @@
 export type BounceCount = 0 | 1 | 2;
 export type ChargeTier = 1 | 2 | 3;
 
-export interface RectObstacle {
-  id: string;
-  label: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  color: string;
-  borderColor: string;
-  kind: 'wall' | 'box' | 'ceiling';
-}
-
-export interface StageConfig {
-  id: string;
-  name: string;
-  subtitle: string;
-  difficulty: string;
-  windAccelX: number;
-  spikeX: number;
-  allyX: number;
-  retreatX: number;
-  brimSpawnX: number;
-  brimApproachTime: number;
-  defuseDuration: number;
-  obstacles: RectObstacle[];
-  skyTint: string;
-}
-
 export interface ArrowEntity {
   index: 1 | 2;
   active: boolean;
@@ -118,26 +90,20 @@ export interface RagdollState {
 
 export interface SimState {
   phase: SimPhase;
-  stageIndex: number;
 
   // Meter-driven timing states (all controlled by single Stop button!)
-  oscBounce: number;       // 0..1 mapped to 0 / 1 / 2
+  oscBounce: number;
   oscBounceDir: 1 | -1;
   lockedBounce1: BounceCount;
   lockedBounce2: BounceCount;
 
-  oscAngleDeg: number;     // 24..156
+  oscAngleDeg: number;
   oscAngleDir: 1 | -1;
   lockedAngle1: number;
   lockedAngle2: number;
 
-  oscCharge: number;       // 0..1 mapped to 3 tiers (1 / 2 / 3)
+  oscCharge: number;
   oscChargeDir: 1 | -1;
-
-  // Fixed close-up camera on Sova / Spike (never zooms out!)
-  camX: number;
-  camY: number;
-  camZoom: number;
 
   plantProgress: number;
   sovaSpeech: string;
@@ -145,7 +111,9 @@ export interface SimState {
   brimSpeech: string;
 
   elapsed: number;
+  brimLimitTime: number;
   brimCountdown: number;
+  watchStartElapsed: number;
 
   // Characters
   sovaX: number;
@@ -156,11 +124,8 @@ export interface SimState {
   sovaRunning: boolean;
   sovaRagdoll: RagdollState;
 
-  allyX: number;
-  allyY: number;
   allyHp: number;
   allyAlive: boolean;
-  allyRagdoll: RagdollState;
 
   brimX: number;
   brimY: number;
