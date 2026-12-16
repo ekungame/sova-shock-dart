@@ -1,5 +1,5 @@
 import './style.css';
-import { GameAssets, loadGameAssets } from './game/assets';
+import { createEmptyAssets, GameAssets, loadGameAssets } from './game/assets';
 import { TacticalRenderer } from './game/renderer';
 import { ShockDartSimulation } from './game/simulation';
 import { OUTCOMES } from './game/stages';
@@ -22,16 +22,7 @@ const btnRetry = document.getElementById('btn-retry')!;
 
 const sim = new ShockDartSimulation();
 const renderer = new TacticalRenderer(canvas);
-let assets: GameAssets = {
-  bgSite: null,
-  sova: null,
-  sovaPlant: null,
-  brimstone: null,
-  ally: null,
-  spike: null,
-  shockIconUrl: './assets/fx_shock_bolt.jpg',
-  loaded: false,
-};
+let assets: GameAssets = createEmptyAssets();
 
 loadGameAssets().then((loaded) => {
   assets = loaded;

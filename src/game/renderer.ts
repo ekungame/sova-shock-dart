@@ -1,10 +1,4 @@
-import {
-  drawEnemyCoverReyna,
-  drawFaithfulBrimstone,
-  drawFaithfulSova,
-  drawFunnyCutIn,
-  drawWeaponSilhouette,
-} from './artwork';
+import { CutInType, drawFunnyCutIn, drawWeaponSilhouette } from './artwork';
 import { GameAssets } from './assets';
 import { meterToBounce, meterToChargeTier } from './simulation';
 import {
@@ -44,15 +38,15 @@ export class TacticalRenderer {
     // 2. Dust / smoke puffs
     this.drawDustPuffs(ctx, state);
 
-    // 3. Spike on ground
-    if (state.spikePlanted) {
+    // 3. Spike on ground (hidden during crouching plant/ready since sovaPlant art already shows Sova typing on the Spike!)
+    if (state.spikePlanted && state.phase !== 'ready') {
       this.drawSpike(ctx, state, assets);
     }
 
     // 4. BIG Close-up Characters (Only Sova on screen at start!)
-    this.drawSova(ctx, state);
-    this.drawEnemyCover(ctx, state);
-    this.drawBrimstone(ctx, state);
+    this.drawSova(ctx, state, assets);
+    this.drawEnemyCover(ctx, state, assets);
+    this.drawBrimstone(ctx, state, assets);
 
     // 4b. Brimstone's Translucent Semicircular Dome Smoke over the Spike!
     if (state.smokeActive && state.smokeRadius > 1) {
@@ -95,7 +89,12 @@ export class TacticalRenderer {
 
     if (state.cutIn) {
       const p = Math.min(1, state.cutIn.timer / state.cutIn.duration);
-      drawFunnyCutIn(ctx, WORLD_W, WORLD_H, state.cutIn.type, state.cutIn.text, p);
+      const cutImg = assets.cutIns[state.cutIn.type];
+      if (cutImg) {
+        this.drawImageCutIn(ctx, cutImg, state.cutIn.type, state.cutIn.text, p);
+      } else {
+        drawFunnyCutIn(ctx, WORLD_W, WORLD_H, state.cutIn.type, state.cutIn.text, p);
+      }
     }
 
     ctx.restore();
@@ -570,9 +569,9 @@ export class TacticalRenderer {
     ctx.restore();
   }
 
-  private drawVectorCharacter(
+  private drawSpriteCharacter(
     ctx: CanvasRenderingContext2D,
-    drawFn: (ctx: CanvasRenderingContext2D) => void,
+    sprite: HTMLCanvasElement | null,
     x: number,
     y: number,
     targetH: number,
@@ -594,7 +593,7 @@ export class TacticalRenderer {
     // Soft grounded shadow
     ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(0, 2, alive ? 58 : 70, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 2, alive ? 64 : 76, 13, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.save();
@@ -608,7 +607,13 @@ export class TacticalRenderer {
       ctx.scale(flipX ? -1 : 1, squishScaleY);
     }
 
-    drawFn(ctx);
+    if (sprite) {
+      const w = (sprite.width / sprite.height) * targetH;
+      ctx.drawImage(sprite, -w / 2, -targetH + 6, w, targetH);
+    } else {
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(-35, -targetH, 70, targetH);
+    }
     ctx.restore();
 
     const drawHeightNow = alive ? targetH * squishScaleY + hopY : 86 - Math.min(0, ragdoll.offsetY);
@@ -639,27 +644,13 @@ export class TacticalRenderer {
     }
   }
 
-  private drawSova(ctx: CanvasRenderingContext2D, state: SimState) {
+  private drawSova(ctx: CanvasRenderingContext2D, state: SimState, assets: GameAssets) {
     if (state.sovaX < -150) return;
 
     const isCrouching = state.phase === 'planting' || state.phase === 'ready';
-    const mode: 'plant' | 'bow' | 'run' = isCrouching
-      ? 'plant'
-      : state.sovaRunning
-      ? 'run'
-      : 'bow';
-    const aimDeg =
-      state.phase === 'aim1' || state.phase === 'aim2'
-        ? state.oscAngleDeg
-        : state.phase === 'charge1'
-        ? state.lockedAngle1
-        : state.phase === 'charge2'
-        ? state.lockedAngle2
-        : 78;
-
+    const sprite = isCrouching && assets.sovaPlant ? assets.sovaPlant : assets.sova;
     const jitterX = state.phase === 'planting' ? Math.sin(performance.now() * 0.06) * 3 : 0;
-    const runHop = state.sovaRunning ? Math.abs(Math.sin(performance.now() * 0.026)) * 18 : 0;
-    const t = performance.now() * 0.001;
+    const runHop = state.sovaRunning ? Math.abs(Math.sin(performance.now() * 0.026)) * 20 : 0;
 
     const showSpeech =
       state.phase === 'planting' ||
@@ -667,12 +658,12 @@ export class TacticalRenderer {
       state.phase === 'watch' ||
       state.phase === 'result';
 
-    this.drawVectorCharacter(
+    this.drawSpriteCharacter(
       ctx,
-      (c) => drawFaithfulSova(c, mode, aimDeg, t),
-      state.sovaX + jitterX,
+      sprite,
+      state.sovaX + (isCrouching ? 24 : 0) + jitterX,
       state.sovaY,
-      isCrouching ? 200 : 255,
+      isCrouching ? 225 : 275,
       state.sovaFacing === -1,
       state.sovaAlive,
       state.sovaRagdoll,
@@ -687,16 +678,15 @@ export class TacticalRenderer {
     );
   }
 
-  private drawEnemyCover(ctx: CanvasRenderingContext2D, state: SimState) {
+  private drawEnemyCover(ctx: CanvasRenderingContext2D, state: SimState, assets: GameAssets) {
     if (state.coverState === 'waiting') return;
     if (state.coverX > WORLD_W + 170) return;
 
-    const t = performance.now() * 0.001;
-    const runHop = state.coverAlive ? Math.abs(Math.sin(t * 20)) * 14 : 0;
+    const runHop = state.coverAlive ? Math.abs(Math.sin(performance.now() * 0.025)) * 16 : 0;
 
-    this.drawVectorCharacter(
+    this.drawSpriteCharacter(
       ctx,
-      (c) => drawEnemyCoverReyna(c, t),
+      assets.reyna,
       state.coverX,
       state.coverY,
       235,
@@ -713,7 +703,7 @@ export class TacticalRenderer {
     );
   }
 
-  private drawBrimstone(ctx: CanvasRenderingContext2D, state: SimState) {
+  private drawBrimstone(ctx: CanvasRenderingContext2D, state: SimState, assets: GameAssets) {
     if (state.brimState === 'waiting') return;
 
     const isTeabag = state.brimState === 'celebrating' && state.brimAlive;
@@ -721,25 +711,17 @@ export class TacticalRenderer {
     const squishY = isTeabag
       ? 0.72 + Math.abs(Math.sin(performance.now() * 0.024)) * 0.28
       : isDefusing
-      ? 0.78
+      ? 0.8
       : 1.0;
     const runHop =
       state.brimState === 'running' ? Math.abs(Math.sin(performance.now() * 0.022)) * 16 : 0;
-    const mode: 'run' | 'defuse' | 'shoot' | 'teabag' = isTeabag
-      ? 'teabag'
-      : isDefusing
-      ? 'defuse'
-      : state.brimState === 'shooting_sova'
-      ? 'shoot'
-      : 'run';
-    const t = performance.now() * 0.001;
 
-    this.drawVectorCharacter(
+    this.drawSpriteCharacter(
       ctx,
-      (c) => drawFaithfulBrimstone(c, mode, t),
+      assets.brimstone,
       state.brimX,
       state.brimY,
-      245,
+      268,
       false,
       state.brimAlive,
       state.brimRagdoll,
@@ -1152,6 +1134,84 @@ export class TacticalRenderer {
       ctx.fillText(kf.victim, midX + 26, y + 17, 96);
       ctx.restore();
     });
+
+    ctx.restore();
+  }
+
+  /**
+   * Dramatic Anime/Manga Diagonal Funny-Face Cut-In Banner using the Codex CLI illustrations!
+   */
+  private drawImageCutIn(
+    ctx: CanvasRenderingContext2D,
+    img: HTMLImageElement,
+    type: CutInType,
+    text: string,
+    progress: number
+  ) {
+    const slideIn = Math.min(1, progress * 7.5);
+    const easeOut = 1 - Math.pow(1 - slideIn, 3);
+    const fadeOut = progress > 0.78 ? Math.max(0, (1 - progress) / 0.22) : 1;
+    const alpha = Math.min(1, slideIn * 1.4) * fadeOut;
+
+    const isAlly =
+      type === 'sova_smug' || type === 'sova_shock' || type === 'ally_rage' || type === 'ally_tk';
+    const accent =
+      type === 'sova_smug'
+        ? '#38bdf8'
+        : type === 'sova_shock' || type === 'ally_tk'
+        ? '#facc15'
+        : type === 'ally_rage'
+        ? '#60a5fa'
+        : '#ff4655';
+
+    const stripH = 198;
+    const stripW = WORLD_W + 120;
+    const offsetX = (1 - easeOut) * (isAlly ? -480 : 480);
+    const zoom = 1.0 + progress * 0.07;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(WORLD_W / 2 + offsetX, WORLD_H * 0.34);
+    ctx.rotate(isAlly ? -0.055 : 0.055);
+
+    // Thick manga drop shadow behind banner
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillRect(-stripW / 2, -stripH / 2 + 10, stripW, stripH);
+
+    // Clip to crisp horizontal anime cut-in strip & draw the Codex CLI funny-face artwork!
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-stripW / 2, -stripH / 2, stripW, stripH);
+    ctx.clip();
+
+    const drawW = (WORLD_W + 40) * zoom;
+    const drawH = (img.height / img.width) * drawW;
+    ctx.drawImage(img, -drawW / 2, -drawH / 2 + 6, drawW, drawH);
+
+    // Dark gradient at bottom of strip so screaming comic text pops 100%
+    const captionGrad = ctx.createLinearGradient(0, stripH / 2 - 74, 0, stripH / 2);
+    captionGrad.addColorStop(0, 'rgba(15, 23, 42, 0)');
+    captionGrad.addColorStop(1, 'rgba(15, 23, 42, 0.88)');
+    ctx.fillStyle = captionGrad;
+    ctx.fillRect(-stripW / 2, stripH / 2 - 74, stripW, 74);
+    ctx.restore();
+
+    // Bold black + glowing accent top & bottom manga cut-in borders
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-stripW / 2, -stripH / 2 - 7, stripW, 9);
+    ctx.fillRect(-stripW / 2, stripH / 2 - 2, stripW, 9);
+    ctx.fillStyle = accent;
+    ctx.fillRect(-stripW / 2, -stripH / 2 - 2, stripW, 4);
+    ctx.fillRect(-stripW / 2, stripH / 2 - 2, stripW, 4);
+
+    // Giant comic screaming text across the bottom of the cut-in!
+    ctx.font = '900 30px "Noto Sans JP", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#0f172a';
+    ctx.strokeText(text, 0, stripH / 2 - 16, WORLD_W - 36);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(text, 0, stripH / 2 - 16, WORLD_W - 36);
 
     ctx.restore();
   }
