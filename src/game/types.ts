@@ -111,6 +111,57 @@ export interface DustPuff {
   color: string;
 }
 
+export interface SparkParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  gravity: number;
+  spin?: number;
+  rot?: number;
+  kind: 'spark' | 'shell' | 'star' | 'sweat';
+}
+
+export interface EdgeFlash {
+  side: 'left' | 'right';
+  y: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  radius: number;
+}
+
+export interface ScorchMark {
+  x: number;
+  radius: number;
+  alpha: number;
+}
+
+export interface FlyingProp {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  vrot: number;
+  hangTimer: number;
+}
+
+export interface ShockwaveRing {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
 export interface RagdollState {
   active: boolean;
   vx: number;
@@ -133,6 +184,8 @@ export interface SimState {
   smokeActive: boolean;
   smokeRadius: number;
   smokeMaxRadius: number;
+  smokeShockTimer: number; // >0 when zapped & dispersing by Shock Dart!
+  smokeAlpha: number;
 
   // Meter-driven timing states
   oscBounce: number;
@@ -189,6 +242,22 @@ export interface SimState {
 
   // Funny-face comic cut-in banner!
   cutIn: CutInState | null;
+
+  // 100x Juice & Comedy FX State!
+  hitstopTimer: number;
+  impactFrameTimer: number; // Brief manga B&W lightning frame on kill!
+  slowMoTimer: number;
+  perfectSyncTimer: number; // "神シンクロ DOUBLE SHOCK!!" golden stamp
+  sparks: SparkParticle[];
+  edgeFlashes: EdgeFlash[];
+  scorchMarks: ScorchMark[];
+  shockwaves: ShockwaveRing[];
+  beretProp: FlyingProp;      // Brimstone's orange beret pops off & hangs in mid-air!
+  flyingAlly: FlyingProp;     // Offscreen ally flies across the screen on TK!
+  brimCharred: boolean;       // 1st hit leaves Brim sooty & sweating!
+  brimSprayActive: boolean;   // "EZ!!" taunt graffiti when Brim defuses!
+  brimSprayAlpha: number;
+  flashbangAlpha: number;     // Subtle offscreen flashbang glare during 5v5 brawl!
 
   defuseProgress: number;
   spikePlanted: boolean;

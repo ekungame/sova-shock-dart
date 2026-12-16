@@ -25,10 +25,12 @@ import {
   ArrowEntity,
   BounceCount,
   ChargeTier,
+  FlyingProp,
   KillFeedEntry,
   OutcomeId,
   RagdollState,
   SimState,
+  SparkParticle,
 } from './types';
 
 const SAVE_KEY = 'sova_shock_dart_save_v6';
@@ -41,6 +43,10 @@ interface SavedProgress {
 
 function createRagdoll(): RagdollState {
   return { active: false, vx: 0, vy: 0, rot: 0, vrot: 0, offsetY: 0 };
+}
+
+function createFlyingProp(): FlyingProp {
+  return { active: false, x: 0, y: 0, vx: 0, vy: 0, rot: 0, vrot: 0, hangTimer: 0 };
 }
 
 export function meterToBounce(val: number): BounceCount {
@@ -68,6 +74,7 @@ export class ShockDartSimulation {
   private brimTauntTimer = 0;
   private smokeWaitTimer = 0;
   private brimTauntCutInShown = false;
+  private charredSmokeTimer = 0;
 
   constructor() {
     const saved = this.loadSave();
@@ -148,6 +155,8 @@ export class ShockDartSimulation {
       smokeActive: false,
       smokeRadius: 0,
       smokeMaxRadius: 175,
+      smokeShockTimer: 0,
+      smokeAlpha: 1,
 
       oscBounce: 0.1,
       oscBounceDir: 1,
@@ -201,6 +210,21 @@ export class ShockDartSimulation {
 
       cutIn: null,
 
+      hitstopTimer: 0,
+      impactFrameTimer: 0,
+      slowMoTimer: 0,
+      perfectSyncTimer: 0,
+      sparks: [],
+      edgeFlashes: [],
+      scorchMarks: [],
+      shockwaves: [],
+      beretProp: createFlyingProp(),
+      flyingAlly: createFlyingProp(),
+      brimCharred: false,
+      brimSprayActive: false,
+      brimSprayAlpha: 0,
+      flashbangAlpha: 0,
+
       defuseProgress: 0,
       spikePlanted: false,
       spikeDefused: false,
@@ -236,10 +260,117 @@ export class ShockDartSimulation {
     this.brimTauntTimer = 0;
     this.smokeWaitTimer = 0;
     this.brimTauntCutInShown = false;
+    this.charredSmokeTimer = 0;
   }
 
   private triggerCutIn(type: CutInType, text: string, duration = 1.45) {
     this.state.cutIn = { type, text, timer: 0, duration };
+  }
+
+  private spawnSparks(
+    x: number,
+    y: number,
+    count: number,
+    color: string,
+    speed = 240,
+    kind: SparkParticle['kind'] = 'spark'
+  ) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = speed * (0.4 + Math.random() * 0.85);
+      this.state.sparks.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - (kind === 'star' ? 120 : 60),
+        size: kind === 'star' ? 8 + Math.random() * 7 : 3 + Math.random() * 4,
+        life: 0,
+        maxLife: kind === 'star' ? 0.9 + Math.random() * 0.45 : 0.35 + Math.random() * 0.35,
+        color,
+        gravity: kind === 'star' ? 280 : 620,
+        rot: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 14,
+        kind,
+      });
+    }
+  }
+
+  private spawnShell(side: 'left' | 'right', y: number) {
+    const isLeft = side === 'left';
+    this.state.sparks.push({
+      x: isLeft ? 8 : WORLD_W - 8,
+      y,
+      vx: (isLeft ? 1 : -1) * (80 + Math.random() * 140),
+      vy: -140 - Math.random() * 140,
+      size: 6,
+      life: 0,
+      maxLife: 1.15,
+      color: '#facc15',
+      gravity: 740,
+      rot: Math.random() * Math.PI * 2,
+      spin: (isLeft ? 1 : -1) * (14 + Math.random() * 10),
+      kind: 'shell',
+    });
+  }
+
+  private spawnEdgeFlash(side: 'left' | 'right', y: number, color: string, radius = 78) {
+    this.state.edgeFlashes.push({
+      side,
+      y,
+      color,
+      life: 0,
+      maxLife: 0.18,
+      radius,
+    });
+  }
+
+  private spawnShockwave(x: number, y: number, maxRadius: number, color: string) {
+    this.state.shockwaves.push({
+      x,
+      y,
+      radius: 10,
+      maxRadius,
+      color,
+      life: 0,
+      maxLife: 0.48,
+    });
+  }
+
+  private triggerKillImpact(isPerfectSync = false) {
+    const s = this.state;
+    s.hitstopTimer = isPerfectSync ? 0.16 : 0.12;
+    s.impactFrameTimer = isPerfectSync ? 0.11 : 0.08;
+    s.slowMoTimer = isPerfectSync ? 1.1 : 0.85;
+    s.screenShake = Math.max(s.screenShake, isPerfectSync ? 30 : 24);
+    s.comicFlash = 0.55;
+    if (isPerfectSync) {
+      s.perfectSyncTimer = 2.6;
+    }
+  }
+
+  private updateFlyingProp(p: FlyingProp, dt: number) {
+    if (!p.active) return;
+    if (p.hangTimer > 0) {
+      p.hangTimer -= dt;
+      p.rot += p.vrot * 0.25 * dt;
+      return;
+    }
+    p.vy += 860 * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.rot += p.vrot * dt;
+    if (p.y >= GROUND_Y - 10) {
+      p.y = GROUND_Y - 10;
+      if (Math.abs(p.vy) > 120) {
+        p.vy = -p.vy * 0.42;
+        p.vx *= 0.72;
+        p.vrot *= 0.6;
+      } else {
+        p.vy = 0;
+        p.vx *= 0.84;
+        p.vrot *= 0.7;
+      }
+    }
   }
 
   public pressMainButton() {
@@ -260,7 +391,7 @@ export class ShockDartSimulation {
       s.attempts += 1;
       s.oscBounce = 0.05;
       s.oscBounceDir = 1;
-      s.comicFlash = 0.22;
+      s.comicFlash = 0.24;
       this.brawlKillIndex = 0;
       this.shoutTimer = 0.2;
       this.nextShoutTeam = 'ally';
@@ -353,7 +484,11 @@ export class ShockDartSimulation {
     arrow.bouncesLeft = bounces;
     arrow.bouncesUsed = 0;
     arrow.trail = [{ x: arrow.x, y: arrow.y }];
-    s.comicFlash = 0.22;
+    s.comicFlash = chargeTier === 3 ? 0.36 : 0.22;
+    s.screenShake = Math.max(s.screenShake, chargeTier === 3 ? 10 : 5);
+    const sparkColor = arrow.index === 1 ? '#38bdf8' : '#facc15';
+    this.spawnSparks(arrow.x, arrow.y, chargeTier === 3 ? 14 : 7, sparkColor, 260);
+    this.spawnShockwave(arrow.x, arrow.y, chargeTier === 3 ? 88 : 54, sparkColor);
 
     this.addFloatingText(
       arrow.x,
@@ -455,39 +590,101 @@ export class ShockDartSimulation {
   }
 
   public update(dt: number) {
-    const clampedDt = Math.min(dt, 0.05);
+    const rawDt = Math.min(dt, 0.05);
     const s = this.state;
 
-    if (s.screenShake > 0) s.screenShake = Math.max(0, s.screenShake - clampedDt * 28);
-    if (s.comicFlash > 0) s.comicFlash = Math.max(0, s.comicFlash - clampedDt * 1.4);
-    if (s.brimMuzzleFlash > 0) s.brimMuzzleFlash = Math.max(0, s.brimMuzzleFlash - clampedDt * 3.5);
+    // Real-time impact / hitstop / flash / banner timers (run at real wall speed!)
+    if (s.impactFrameTimer > 0) {
+      s.impactFrameTimer = Math.max(0, s.impactFrameTimer - rawDt);
+    }
+    if (s.hitstopTimer > 0) {
+      s.hitstopTimer = Math.max(0, s.hitstopTimer - rawDt);
+      if (s.screenShake > 0) s.screenShake = Math.max(0, s.screenShake - rawDt * 18);
+      return; // Freeze world physics on exact impact frame for anime punch!
+    }
+
+    let timeScale = 1.0;
+    if (s.slowMoTimer > 0) {
+      s.slowMoTimer = Math.max(0, s.slowMoTimer - rawDt);
+      timeScale = 0.3;
+    }
+    const clampedDt = rawDt * timeScale;
+
+    if (s.screenShake > 0) s.screenShake = Math.max(0, s.screenShake - rawDt * 28);
+    if (s.comicFlash > 0) s.comicFlash = Math.max(0, s.comicFlash - rawDt * 1.4);
+    if (s.brimMuzzleFlash > 0) s.brimMuzzleFlash = Math.max(0, s.brimMuzzleFlash - rawDt * 3.5);
+    if (s.flashbangAlpha > 0) s.flashbangAlpha = Math.max(0, s.flashbangAlpha - rawDt * 1.8);
+    if (s.perfectSyncTimer > 0) s.perfectSyncTimer = Math.max(0, s.perfectSyncTimer - rawDt);
+    if (s.brimSprayActive && s.brimSprayAlpha < 1) {
+      s.brimSprayAlpha = Math.min(1, s.brimSprayAlpha + rawDt * 3.2);
+    }
 
     if (s.cutIn) {
-      s.cutIn.timer += clampedDt;
+      s.cutIn.timer += rawDt;
       if (s.cutIn.timer >= s.cutIn.duration) {
         s.cutIn = null;
       }
     }
 
-    // Update smoke bloom expansion
-    if (s.smokeActive && s.smokeRadius < s.smokeMaxRadius) {
-      s.smokeRadius = Math.min(s.smokeMaxRadius, s.smokeRadius + 420 * clampedDt);
+    // Update smoke bloom expansion & Shock Dart electric dispersion!
+    if (s.smokeActive) {
+      if (s.smokeShockTimer > 0) {
+        s.smokeShockTimer = Math.max(0, s.smokeShockTimer - rawDt);
+        s.smokeRadius += 120 * rawDt;
+        s.smokeAlpha = Math.max(0, s.smokeShockTimer / 0.75);
+        if (s.smokeShockTimer <= 0) {
+          s.smokeActive = false;
+        }
+      } else if (s.smokeRadius < s.smokeMaxRadius) {
+        s.smokeRadius = Math.min(s.smokeMaxRadius, s.smokeRadius + 420 * clampedDt);
+      }
     }
 
-    // Update shouts, tracers, floating texts, dust
+    // Brimstone charred soot & sweating panic particles when he survives 1 Shock Dart!
+    if (s.brimCharred && s.brimAlive && s.phase !== 'result') {
+      this.charredSmokeTimer -= rawDt;
+      if (this.charredSmokeTimer <= 0) {
+        this.charredSmokeTimer = 0.16;
+        this.state.dustPuffs.push({
+          x: s.brimX + (Math.random() - 0.5) * 44,
+          y: GROUND_Y - 150 - Math.random() * 40,
+          vx: (Math.random() - 0.5) * 28,
+          vy: -55 - Math.random() * 40,
+          size: 8 + Math.random() * 10,
+          life: 0,
+          maxLife: 0.7,
+          color: '#334155',
+        });
+        // Comical anime sweat drop flying off his forehead!
+        this.state.sparks.push({
+          x: s.brimX - 24,
+          y: GROUND_Y - 170,
+          vx: -55 - Math.random() * 45,
+          vy: -130 - Math.random() * 55,
+          size: 5.5,
+          life: 0,
+          maxLife: 0.55,
+          color: '#38bdf8',
+          gravity: 540,
+          kind: 'sweat',
+        });
+      }
+    }
+
+    // Update shouts, tracers, floating texts, dust, sparks, edge flashes, shockwaves, flying props
     for (let i = s.shouts.length - 1; i >= 0; i--) {
-      s.shouts[i].life += clampedDt;
-      s.shouts[i].y -= 14 * clampedDt;
+      s.shouts[i].life += rawDt;
+      s.shouts[i].y -= 14 * rawDt;
       if (s.shouts[i].life >= s.shouts[i].maxLife) s.shouts.splice(i, 1);
     }
     for (let i = s.tracers.length - 1; i >= 0; i--) {
-      s.tracers[i].life += clampedDt;
+      s.tracers[i].life += rawDt;
       if (s.tracers[i].life >= s.tracers[i].maxLife) s.tracers.splice(i, 1);
     }
     for (let i = s.floatingTexts.length - 1; i >= 0; i--) {
       const ft = s.floatingTexts[i];
-      ft.life += clampedDt;
-      ft.y -= 32 * clampedDt;
+      ft.life += rawDt;
+      ft.y -= 32 * rawDt;
       if (ft.life >= ft.maxLife) s.floatingTexts.splice(i, 1);
     }
     for (let i = s.dustPuffs.length - 1; i >= 0; i--) {
@@ -498,6 +695,33 @@ export class ShockDartSimulation {
       p.size += 12 * clampedDt;
       if (p.life >= p.maxLife) s.dustPuffs.splice(i, 1);
     }
+    for (let i = s.sparks.length - 1; i >= 0; i--) {
+      const sp = s.sparks[i];
+      sp.life += clampedDt;
+      sp.vy += sp.gravity * clampedDt;
+      sp.x += sp.vx * clampedDt;
+      sp.y += sp.vy * clampedDt;
+      if (sp.spin) sp.rot = (sp.rot || 0) + sp.spin * clampedDt;
+      if (sp.kind === 'shell' && sp.y >= GROUND_Y - 2) {
+        sp.y = GROUND_Y - 2;
+        sp.vy = -Math.abs(sp.vy) * 0.45;
+        sp.vx *= 0.72;
+      }
+      if (sp.life >= sp.maxLife) s.sparks.splice(i, 1);
+    }
+    for (let i = s.edgeFlashes.length - 1; i >= 0; i--) {
+      s.edgeFlashes[i].life += rawDt;
+      if (s.edgeFlashes[i].life >= s.edgeFlashes[i].maxLife) s.edgeFlashes.splice(i, 1);
+    }
+    for (let i = s.shockwaves.length - 1; i >= 0; i--) {
+      const sw = s.shockwaves[i];
+      sw.life += rawDt;
+      sw.radius = sw.maxRadius * Math.min(1, sw.life / sw.maxLife);
+      if (sw.life >= sw.maxLife) s.shockwaves.splice(i, 1);
+    }
+
+    this.updateFlyingProp(s.beretProp, clampedDt);
+    this.updateFlyingProp(s.flyingAlly, clampedDt);
 
     this.updateRagdoll(
       s.sovaRagdoll,
@@ -556,12 +780,21 @@ export class ShockDartSimulation {
       } else {
         s.enemyAliveCount = Math.max(1, s.enemyAliveCount - 1);
       }
-      // Gunfire tracer flash across background during kill!
+      // Gunfire tracer + edge muzzle flash + brass shell casings + occasional flashbang glare!
       const y = 520 + Math.random() * 140;
       if (k.killerTeam === 'ally') {
         this.spawnTracer(0, y, 220 + Math.random() * 180, y + (Math.random() - 0.5) * 40, '#60a5fa');
+        this.spawnEdgeFlash('left', y, '#38bdf8', 92);
+        this.spawnShell('left', y);
+        this.spawnShell('left', y + 12);
       } else {
         this.spawnTracer(WORLD_W, y, 160 + Math.random() * 180, y + (Math.random() - 0.5) * 40, '#f87171');
+        this.spawnEdgeFlash('right', y, '#ff4655', 92);
+        this.spawnShell('right', y);
+        this.spawnShell('right', y + 12);
+      }
+      if (Math.random() < 0.45) {
+        s.flashbangAlpha = 0.26;
       }
     }
 
@@ -573,10 +806,14 @@ export class ShockDartSimulation {
         if (this.nextShoutTeam === 'ally') {
           const line = ALLY_BRAWL_SHOUTS[Math.floor(Math.random() * ALLY_BRAWL_SHOUTS.length)];
           this.spawnShout(line, 'ally');
+          this.spawnEdgeFlash('left', 540 + Math.random() * 110, '#60a5fa', 55);
+          this.spawnShell('left', 560 + Math.random() * 90);
           this.nextShoutTeam = 'enemy';
         } else {
           const line = ENEMY_BRAWL_SHOUTS[Math.floor(Math.random() * ENEMY_BRAWL_SHOUTS.length)];
           this.spawnShout(line, 'enemy');
+          this.spawnEdgeFlash('right', 540 + Math.random() * 110, '#fb7185', 55);
+          this.spawnShell('right', 560 + Math.random() * 90);
           this.nextShoutTeam = 'ally';
         }
       }
@@ -726,10 +963,17 @@ export class ShockDartSimulation {
               // Whiffed HIGH over Brimstone's head!
               const sy = 500 + Math.random() * 45;
               this.spawnTracer(0, sy, 380 + Math.random() * 145, 445 + Math.random() * 65, '#fde047');
+              this.spawnEdgeFlash('left', sy, '#fde047', 60);
+              this.spawnShell('left', sy);
             } else {
               // Whiffed SHORT onto the ground in front of the smoke!
               const sy = 615 + Math.random() * 65;
-              this.spawnTracer(0, sy, 110 + Math.random() * 88, 675 + Math.random() * 65, '#fde047');
+              const tx = 110 + Math.random() * 88;
+              const ty = 675 + Math.random() * 65;
+              this.spawnTracer(0, sy, tx, ty, '#fde047');
+              this.spawnEdgeFlash('left', sy, '#fde047', 60);
+              this.spawnShell('left', sy);
+              this.spawnSparks(tx, ty, 3, '#fde047', 130);
             }
             if (Math.random() < 0.45) {
               const shout = ALLY_SPRAY_SHOUTS[Math.floor(Math.random() * ALLY_SPRAY_SHOUTS.length)];
@@ -754,7 +998,10 @@ export class ShockDartSimulation {
         if (s.defuseProgress >= 1) {
           s.spikeDefused = true;
           s.brimState = 'celebrating';
+          s.brimSprayActive = true;
+          s.brimSprayAlpha = 0.1;
           s.brimSpeech = '解除完了じゃゴルァ!! 屈伸シュッシュッ!!';
+          this.spawnDustBurst(SPIKE_X + 20, GROUND_Y - 120, 10, '#38bdf8');
           this.addFloatingText(SPIKE_X, GROUND_Y - 260, '解除されたァァ!!', '#ff4655', 30);
         }
       }
@@ -813,8 +1060,8 @@ export class ShockDartSimulation {
       (!s.sovaAlive && bothArrowsSettled);
 
     if (roundOver) {
-      this.resultDelayTimer += clampedDt;
-      const waitGoal = brimKilled && !bothArrowsSettled ? 1.5 : 1.2;
+      this.resultDelayTimer += rawDt;
+      const waitGoal = brimKilled && !bothArrowsSettled ? 2.1 : brimKilled ? 1.85 : 1.35;
       if (this.resultDelayTimer >= waitGoal) {
         this.finalizeOutcome();
       }
@@ -850,13 +1097,10 @@ export class ShockDartSimulation {
         arrow.bouncesUsed += 1;
         arrow.vx = -Math.abs(arrow.vx) * 0.86;
         arrow.vy *= 0.94;
-        this.addFloatingText(
-          WORLD_W - 64,
-          Math.max(130, Math.min(GROUND_Y - 40, arrow.y)),
-          'カキィン!! (右壁)',
-          '#fde047',
-          22
-        );
+        const clampedY = Math.max(130, Math.min(GROUND_Y - 40, arrow.y));
+        this.spawnSparks(WORLD_W - 6, clampedY, 9, '#fde047', 210);
+        this.spawnShockwave(WORLD_W - 6, clampedY, 56, '#fde047');
+        this.addFloatingText(WORLD_W - 64, clampedY, 'カキィン!! (右壁)', '#fde047', 22);
       } else {
         this.explodeArrow(arrow);
       }
@@ -871,13 +1115,10 @@ export class ShockDartSimulation {
         arrow.bouncesUsed += 1;
         arrow.vx = Math.abs(arrow.vx) * 0.86;
         arrow.vy *= 0.94;
-        this.addFloatingText(
-          64,
-          Math.max(130, Math.min(GROUND_Y - 40, arrow.y)),
-          'カキィン!! (左壁)',
-          '#fde047',
-          22
-        );
+        const clampedY = Math.max(130, Math.min(GROUND_Y - 40, arrow.y));
+        this.spawnSparks(6, clampedY, 9, '#fde047', 210);
+        this.spawnShockwave(6, clampedY, 56, '#fde047');
+        this.addFloatingText(64, clampedY, 'カキィン!! (左壁)', '#fde047', 22);
       } else if (arrow.y >= 380) {
         this.explodeOnOffscreenAlly(arrow);
       } else {
@@ -894,13 +1135,10 @@ export class ShockDartSimulation {
         arrow.bouncesUsed += 1;
         arrow.vy = -Math.abs(arrow.vy) * GROUND_BOUNCE_RESTITUTION;
         arrow.vx *= 0.86;
-        this.addFloatingText(
-          Math.max(60, Math.min(WORLD_W - 60, arrow.x)),
-          GROUND_Y - 36,
-          `ビヨォン!! (残${arrow.bouncesLeft})`,
-          '#67e8f9',
-          22
-        );
+        const bx = Math.max(60, Math.min(WORLD_W - 60, arrow.x));
+        this.spawnSparks(arrow.x, GROUND_Y - 4, 10, '#38bdf8', 210);
+        this.spawnShockwave(arrow.x, GROUND_Y - 2, 58, '#38bdf8');
+        this.addFloatingText(bx, GROUND_Y - 36, `ビヨォン!! (残${arrow.bouncesLeft})`, '#67e8f9', 22);
       } else if (arrow.x < 30 && arrow.x >= -1550) {
         this.explodeOnOffscreenAlly(arrow);
       } else {
@@ -925,6 +1163,20 @@ export class ShockDartSimulation {
       s.allyAlive = false;
       s.allyAliveCount = Math.max(0, s.allyAliveCount - 1);
       s.allySpeech = 'ギャアアア!! 俺は敵じゃねえぞゴルァ!!';
+      // Offscreen ally gets blasted flying across the screen from the left!
+      s.flyingAlly = {
+        active: true,
+        x: -36,
+        y: GROUND_Y - 120,
+        vx: 380,
+        vy: -560,
+        rot: 0,
+        vrot: 11,
+        hangTimer: 0,
+      };
+      this.spawnSparks(18, GROUND_Y - 80, 18, '#38bdf8', 320);
+      this.spawnShockwave(18, GROUND_Y - 80, 140, '#facc15');
+      this.triggerKillImpact(false);
       this.pushKillFeed('ソーヴァ', 'ally', 'セージ', 'ally', 'shock', false, true, false);
       this.triggerCutIn('ally_tk', 'なんで俺やねんゴルァ!!', 1.6);
     }
@@ -949,6 +1201,17 @@ export class ShockDartSimulation {
     s.screenShake = Math.max(s.screenShake, 17);
     s.comicFlash = 0.28;
     this.spawnDustBurst(arrow.x, arrow.y, 12, '#7dd3fc');
+    this.spawnSparks(arrow.x, arrow.y, 20, '#38bdf8', 320);
+    this.spawnSparks(arrow.x, arrow.y, 10, '#facc15', 260);
+    this.spawnShockwave(arrow.x, arrow.y, SHOCK_BLAST_RADIUS * 1.25, '#38bdf8');
+    if (arrow.y >= GROUND_Y - 40) {
+      s.scorchMarks.push({ x: arrow.x, radius: 58, alpha: 0.78 });
+    }
+    // Electrify & blow away Brimstone's smoke dome when hit by Shock Dart!
+    if (s.smokeActive && s.smokeShockTimer <= 0 && Math.abs(arrow.x - (SPIKE_X + 26)) <= 220) {
+      s.smokeShockTimer = 0.75;
+      this.spawnShockwave(SPIKE_X + 26, GROUND_Y - 60, 230, '#38bdf8');
+    }
     this.addFloatingText(
       Math.max(70, Math.min(WORLD_W - 70, arrow.x)),
       arrow.y - 54,
@@ -968,15 +1231,40 @@ export class ShockDartSimulation {
         if (s.brimHp <= 0) {
           s.brimAlive = false;
           s.brimState = 'dead';
+          s.brimCharred = true;
           s.enemyAliveCount = 0;
           s.spikeExploded = true;
           s.brimSpeech = 'ぐわぁぁ!! モク焚いたのにィィ!!';
           this.triggerRagdoll(s.brimRagdoll, 1);
-          this.spawnDustBurst(s.brimX, GROUND_Y - 80, 14, '#334155');
+          // Brimstone's orange beret pops straight UP and hangs cartoon-style in mid-air!
+          s.beretProp = {
+            active: true,
+            x: s.brimX - 8,
+            y: GROUND_Y - 215,
+            vx: 26,
+            vy: -380,
+            rot: -0.1,
+            vrot: 10.5,
+            hangTimer: 0.24,
+          };
+          this.spawnDustBurst(s.brimX, GROUND_Y - 80, 16, '#334155');
+          // Check if BOTH arrows hit Brimstone in rapid sync -> PERFECT DOUBLE SHOCK!
+          const other = s.arrows[arrow.index === 1 ? 1 : 0];
+          const isPerfectSync =
+            other.damageDealtBrim > 0 && Math.abs(arrow.explodeTime - other.explodeTime) <= 1.8;
+          if (isPerfectSync) {
+            this.spawnSparks(s.brimX, GROUND_Y - 120, 22, '#fde047', 380, 'star');
+            this.spawnShockwave(s.brimX, GROUND_Y - 100, 290, '#fde047');
+          }
+          this.triggerKillImpact(isPerfectSync);
           this.pushKillFeed('ソーヴァ', 'ally', 'ブリムストーン', 'enemy', 'shock', false);
-          this.triggerCutIn('brim_fried', 'ワシのヒゲがァァ!!', 1.6);
+          this.triggerCutIn('brim_fried', 'ワシのヒゲがァァ!!', 1.65);
         } else {
-          s.brimSpeech = '痛ぇなゴルァ!! だがまだ耐えるわい!!';
+          // 1st hit leaves Brim charred & sweating bullets while stubbornly defusing!
+          s.brimCharred = true;
+          s.brimSpeech = 'アッツ!! けど解除やめねぇぞゴルァ!!';
+          this.spawnDustBurst(s.brimX, GROUND_Y - 130, 8, '#334155');
+          this.spawnSparks(s.brimX, GROUND_Y - 130, 12, '#fde047', 240);
         }
       }
     }
@@ -1001,6 +1289,7 @@ export class ShockDartSimulation {
           s.sovaSpeech = 'あっ…自分の矢が降ってきたァァ!!';
           this.triggerRagdoll(s.sovaRagdoll, -1);
           this.spawnDustBurst(s.sovaX, GROUND_Y - 80, 14, '#334155');
+          this.triggerKillImpact(false);
           this.pushKillFeed('ソーヴァ', 'ally', 'ソーヴァ', 'ally', 'shock', false, false, true);
           this.triggerCutIn('sova_shock', '自分の矢ァァ!! ギャアア!!', 1.6);
         } else {
@@ -1017,6 +1306,17 @@ export class ShockDartSimulation {
       s.allyAlive = false;
       s.allyAliveCount = Math.max(0, s.allyAliveCount - 1);
       s.allySpeech = 'ギャアアア!! 俺は敵じゃねえぞゴルァ!!';
+      s.flyingAlly = {
+        active: true,
+        x: -36,
+        y: GROUND_Y - 120,
+        vx: 380,
+        vy: -560,
+        rot: 0,
+        vrot: 11,
+        hangTimer: 0,
+      };
+      this.triggerKillImpact(false);
       this.pushKillFeed('ソーヴァ', 'ally', 'セージ', 'ally', 'shock', false, true, false);
       this.triggerCutIn('ally_tk', 'なんで俺やねんゴルァ!!', 1.6);
     }

@@ -35,6 +35,13 @@ export class TacticalRenderer {
     // 1. Seamless Vertical 9:16 Sunny Sky + Site Background
     this.drawVerticalBackground(ctx, assets);
 
+    // 1b. Offscreen 5v5 Brawl Edge Muzzle Flashes & Scorch Marks on Ground
+    this.drawEdgeFlashes(ctx, state);
+    this.drawScorchMarks(ctx, state);
+
+    // 1c. Shrinking Ground Landing Shadows for descending Shock Darts!
+    this.drawLandingShadows(ctx, state);
+
     // 2. Dust / smoke puffs
     this.drawDustPuffs(ctx, state);
 
@@ -43,18 +50,28 @@ export class TacticalRenderer {
       this.drawSpike(ctx, state, assets);
     }
 
+    // 3b. Brimstone Celebration Taunt Spray ("EZ!! w")
+    if (state.brimSprayActive && state.brimSprayAlpha > 0.02) {
+      this.drawBrimSpray(ctx, state);
+    }
+
     // 4. BIG Close-up Characters (Only Sova on screen at start!)
     this.drawSova(ctx, state, assets);
     this.drawEnemyCover(ctx, state, assets);
     this.drawBrimstone(ctx, state, assets);
 
+    // 4a. Flying Comedic Props (Brimstone's Orange Beret + Offscreen Ally flying across on TK!)
+    this.drawFlyingProps(ctx, state);
+
     // 4b. Brimstone's Translucent Semicircular Dome Smoke over the Spike!
-    if (state.smokeActive && state.smokeRadius > 1) {
+    if (state.smokeActive && state.smokeRadius > 1 && state.smokeAlpha > 0.02) {
       this.drawBrimSmoke(ctx, state);
     }
 
-    // 4c. Gunfire Bullet Tracers (from 5v5 brawl & allies spraying the smoke!)
+    // 4c. Gunfire Bullet Tracers + Expanding Shockwaves + Sparks / Shells / Stars / Sweat!
     this.drawBulletTracers(ctx, state);
+    this.drawShockwaves(ctx, state);
+    this.drawSparks(ctx, state);
 
     // 4d. Alternating Blue (Ally) & Red (Enemy) Offscreen Shouts ("ゴラァ!!" "シバくぞゴルァ!!" "当たるかゴルァ!!")
     this.drawOffscreenShouts(ctx, state);
@@ -81,7 +98,20 @@ export class TacticalRenderer {
     // 8. Comic Onomatopoeia
     this.drawFloatingTexts(ctx, state);
 
-    // 9. Speed lines, Top Compact HUD / Kill Feed, and Funny-Face Cut-In Banner!
+    // 8b. Subtle Offscreen Flashbang Glare during 5v5 Brawl
+    if (state.flashbangAlpha > 0.01) {
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 255, 240, ${state.flashbangAlpha})`;
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+      ctx.restore();
+    }
+
+    // 8c. Manga Black-and-White Lightning IMPACT FRAME on kill!
+    if (state.impactFrameTimer > 0) {
+      this.drawImpactFrame(ctx, state.impactFrameTimer);
+    }
+
+    // 9. Speed lines, Top Compact HUD / Kill Feed, Cut-In, and PERFECT DOUBLE SHOCK Stamp!
     if (state.comicFlash > 0.02) {
       this.drawComicSpeedLines(ctx, state.comicFlash);
     }
@@ -95,6 +125,10 @@ export class TacticalRenderer {
       } else {
         drawFunnyCutIn(ctx, WORLD_W, WORLD_H, state.cutIn.type, state.cutIn.text, p);
       }
+    }
+
+    if (state.perfectSyncTimer > 0) {
+      this.drawPerfectSyncStamp(ctx, state.perfectSyncTimer);
     }
 
     ctx.restore();
@@ -247,13 +281,15 @@ export class TacticalRenderer {
   }
 
   /**
-   * STEP 2: Left-Right Sweeping Aim Line above Sova!
+   * STEP 2: Left-Right Sweeping Aim Line above Sova — with Radiant Gold Sweet-Spot Flash at ~90°!
    */
   private drawOscillatingAimLine(ctx: CanvasRenderingContext2D, state: SimState) {
     const ox = state.sovaX + 20;
     const oy = GROUND_Y - 178;
     const isSecond = state.phase === 'aim2';
-    const color = isSecond ? '#facc15' : '#38bdf8';
+    const isSweetSpot = Math.abs(state.oscAngleDeg - 90) <= 4.2;
+    const baseColor = isSecond ? '#facc15' : '#38bdf8';
+    const color = isSweetSpot ? '#fef08a' : baseColor;
     const radius = 195;
 
     ctx.save();
@@ -266,43 +302,74 @@ export class TacticalRenderer {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Straight up 90° center tick
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
+    // Straight up 90° center sweet-spot beacon tick
+    ctx.strokeStyle = isSweetSpot ? '#fef08a' : 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = isSweetSpot ? 6 : 3.5;
+    if (isSweetSpot) {
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 18;
+    }
     ctx.beginPath();
     ctx.moveTo(ox, oy - radius + 12);
-    ctx.lineTo(ox, oy - radius - 16);
+    ctx.lineTo(ox, oy - radius - 22);
     ctx.stroke();
+    ctx.shadowBlur = 0;
 
     const rad = (state.oscAngleDeg * Math.PI) / 180;
-    const ex = ox + Math.cos(rad) * (radius + 26);
-    const ey = oy - Math.sin(rad) * (radius + 26);
+    const ex = ox + Math.cos(rad) * (radius + (isSweetSpot ? 36 : 26));
+    const ey = oy - Math.sin(rad) * (radius + (isSweetSpot ? 36 : 26));
 
     ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 12;
+    ctx.lineWidth = isSweetSpot ? 16 : 12;
     ctx.beginPath();
     ctx.moveTo(ox, oy);
     ctx.lineTo(ex, ey);
     ctx.stroke();
 
     ctx.strokeStyle = color;
-    ctx.lineWidth = 7;
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 14;
+    ctx.lineWidth = isSweetSpot ? 10 : 7;
+    ctx.shadowColor = isSweetSpot ? '#ffffff' : color;
+    ctx.shadowBlur = isSweetSpot ? 26 : 14;
     ctx.beginPath();
     ctx.moveTo(ox, oy);
     ctx.lineTo(ex, ey);
     ctx.stroke();
 
+    if (isSweetSpot) {
+      // Bright white-gold core + star flash at tip when crossing straight up!
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+    }
+
     ctx.translate(ex, ey);
     ctx.rotate(-rad);
-    ctx.fillStyle = color;
+    ctx.fillStyle = isSweetSpot ? '#ffffff' : color;
     ctx.beginPath();
-    ctx.moveTo(16, 0);
-    ctx.lineTo(-12, -12);
-    ctx.lineTo(-12, 12);
+    ctx.moveTo(isSweetSpot ? 22 : 16, 0);
+    ctx.lineTo(-12, isSweetSpot ? -15 : -12);
+    ctx.lineTo(-12, isSweetSpot ? 15 : 12);
     ctx.closePath();
     ctx.fill();
+
+    if (isSweetSpot) {
+      // Crisp 4-point diamond sparkle!
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(24, 0);
+      ctx.lineTo(10, -5);
+      ctx.lineTo(6, -18);
+      ctx.lineTo(2, -5);
+      ctx.lineTo(-12, 0);
+      ctx.lineTo(2, 5);
+      ctx.lineTo(6, 18);
+      ctx.lineTo(10, 5);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
 
     // Label pill above arc
@@ -341,15 +408,56 @@ export class TacticalRenderer {
     const currentTier = meterToChargeTier(state.oscCharge);
     const len = 85 + currentTier * 50;
 
-    // Locked angle line
+    // Locked angle line + Live 3-Tier Bow Charge Energy Aura!
     ctx.save();
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = currentTier === 3 ? '#ffffff' : accent;
+    ctx.lineWidth = currentTier === 3 ? 8 : 6;
+    ctx.shadowColor = currentTier === 3 ? '#ff4655' : accent;
+    ctx.shadowBlur = currentTier * 9;
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
     ctx.moveTo(ox, oy);
     ctx.lineTo(ox + Math.cos(rad) * len, oy - Math.sin(rad) * len);
     ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Crackling Electric Energy Orb growing at Sova's bow as charge climbs 1 -> 2 -> 3!
+    const orbR = 14 + currentTier * 12 + Math.sin(performance.now() * 0.03) * 3;
+    const orbColor =
+      currentTier === 1
+        ? 'rgba(56, 189, 248, 0.78)'
+        : currentTier === 2
+        ? 'rgba(250, 204, 21, 0.85)'
+        : 'rgba(255, 255, 255, 0.96)';
+    const orbGlow =
+      currentTier === 1 ? '#38bdf8' : currentTier === 2 ? '#facc15' : '#ff4655';
+    const orbGrad = ctx.createRadialGradient(ox, oy, 2, ox, oy, orbR * 1.5);
+    orbGrad.addColorStop(0, orbColor);
+    orbGrad.addColorStop(0.55, orbGlow);
+    orbGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = orbGrad;
+    ctx.beginPath();
+    ctx.arc(ox, oy, orbR * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Jagged crackling electric arcs around the bow (more intense at Tier 3!)
+    const arcCount = currentTier * 2 + 1;
+    const tNow = performance.now() * 0.025;
+    ctx.strokeStyle = currentTier === 3 ? '#fef08a' : '#e0f2fe';
+    ctx.lineWidth = currentTier === 3 ? 3 : 2;
+    for (let i = 0; i < arcCount; i++) {
+      const a = (i / arcCount) * Math.PI * 2 + tNow;
+      const r1 = orbR * 0.4;
+      const r2 = orbR * (1.25 + currentTier * 0.25);
+      ctx.beginPath();
+      ctx.moveTo(ox + Math.cos(a) * r1, oy + Math.sin(a) * r1);
+      ctx.lineTo(
+        ox + Math.cos(a + 0.25) * ((r1 + r2) * 0.55),
+        oy + Math.sin(a + 0.25) * ((r1 + r2) * 0.55)
+      );
+      ctx.lineTo(ox + Math.cos(a) * r2, oy + Math.sin(a) * r2);
+      ctx.stroke();
+    }
     ctx.restore();
 
     const gw = 396;
@@ -505,7 +613,9 @@ export class TacticalRenderer {
     const sx = SPIKE_X;
     const sy = GROUND_Y;
 
-    const pulse = (performance.now() * 0.0024) % 1;
+    // Spike beep pulse ring accelerates dramatically as Brimstone nears 100% defuse!
+    const pulseSpeed = state.brimState === 'defusing' ? 0.0024 + state.defuseProgress * 0.0085 : 0.0024;
+    const pulse = (performance.now() * pulseSpeed) % 1;
     ctx.save();
     ctx.strokeStyle = state.spikeDefused
       ? 'rgba(56, 189, 248, 0.45)'
@@ -585,7 +695,9 @@ export class TacticalRenderer {
     maxHp: number,
     accentColor: string,
     speech: string,
-    hideHud = false
+    hideHud = false,
+    tiltRad = 0,
+    charred = false
   ) {
     ctx.save();
     ctx.translate(x, y);
@@ -604,7 +716,11 @@ export class TacticalRenderer {
       ctx.translate(0, 90);
     } else {
       ctx.translate(0, -hopY);
+      if (tiltRad !== 0) ctx.rotate(tiltRad);
       ctx.scale(flipX ? -1 : 1, squishScaleY);
+      if (charred) {
+        ctx.filter = 'brightness(0.68) contrast(1.28) sepia(0.28)';
+      }
     }
 
     if (sprite) {
@@ -648,9 +764,22 @@ export class TacticalRenderer {
     if (state.sovaX < -150) return;
 
     const isCrouching = state.phase === 'planting' || state.phase === 'ready';
+    const isCharging = state.phase === 'charge1' || state.phase === 'charge2';
+    const chargeTier = isCharging ? meterToChargeTier(state.oscCharge) : 0;
+    const chargeShake = isCharging && chargeTier === 3 ? (Math.random() - 0.5) * 5.5 : 0;
     const sprite = isCrouching && assets.sovaPlant ? assets.sovaPlant : assets.sova;
-    const jitterX = state.phase === 'planting' ? Math.sin(performance.now() * 0.06) * 3 : 0;
+    const jitterX = state.phase === 'planting' ? Math.sin(performance.now() * 0.06) * 3 : chargeShake;
     const runHop = state.sovaRunning ? Math.abs(Math.sin(performance.now() * 0.026)) * 20 : 0;
+
+    // Subtle body lean tracking the live aim line!
+    let tiltRad = 0;
+    if (state.phase === 'aim1' || state.phase === 'aim2') {
+      tiltRad = ((90 - state.oscAngleDeg) * Math.PI) / 180 * 0.14;
+    } else if (state.phase === 'charge1') {
+      tiltRad = ((90 - state.lockedAngle1) * Math.PI) / 180 * 0.14;
+    } else if (state.phase === 'charge2') {
+      tiltRad = ((90 - state.lockedAngle2) * Math.PI) / 180 * 0.14;
+    }
 
     const showSpeech =
       state.phase === 'planting' ||
@@ -674,7 +803,9 @@ export class TacticalRenderer {
       85,
       '#38bdf8',
       showSpeech ? state.sovaSpeech : '',
-      isCrouching
+      isCrouching,
+      tiltRad,
+      false
     );
   }
 
@@ -731,7 +862,10 @@ export class TacticalRenderer {
       state.brimHp,
       state.brimMaxHp,
       '#fb923c',
-      state.brimSpeech
+      state.brimSpeech,
+      false,
+      0,
+      state.brimCharred
     );
 
     if (state.brimMuzzleFlash > 0.05) {
@@ -773,18 +907,24 @@ export class TacticalRenderer {
       if (arrow.y < 14) {
         const altM = Math.max(1, Math.round((14 - arrow.y) / 14));
         const cx = Math.max(66, Math.min(WORLD_W - 66, arrow.x));
+        const falling = arrow.vy > 0;
+        const flash = falling && Math.floor(performance.now() / 110) % 2 === 0;
         ctx.save();
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.fillStyle = falling ? 'rgba(127, 29, 29, 0.94)' : 'rgba(15, 23, 42, 0.92)';
         ctx.beginPath();
-        ctx.roundRect(cx - 56, 76, 112, 30, 8);
+        ctx.roundRect(cx - 60, 76, 120, 30, 8);
         ctx.fill();
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = flash ? '#ffffff' : falling ? '#facc15' : color;
+        ctx.lineWidth = falling ? 3 : 2.5;
         ctx.stroke();
-        ctx.fillStyle = color;
+        ctx.fillStyle = falling ? '#fef08a' : color;
         ctx.font = '900 13px "Noto Sans JP", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`↑ ${arrow.index}発目 ${altM}m`, cx, 96);
+        ctx.fillText(
+          falling ? `▼ ${arrow.index}発目 落下 ${altM}m` : `↑ ${arrow.index}発目 ${altM}m`,
+          cx,
+          96
+        );
         ctx.restore();
       } else {
         const angle = Math.atan2(arrow.vy, arrow.vx);
@@ -895,13 +1035,21 @@ export class TacticalRenderer {
     const baseY = GROUND_Y;
     const r = state.smokeRadius;
     const t = performance.now() * 0.0025;
+    const shocked = state.smokeShockTimer > 0;
 
     ctx.save();
-    // True SEMICIRCULAR DOME resting flat on GROUND_Y (translucent so Brimstone inside stays visible!)
+    ctx.globalAlpha = state.smokeAlpha;
+    // True SEMICIRCULAR DOME resting flat on GROUND_Y (electrifies bright cyan & disperses when Shock Dart hits!)
     const grad = ctx.createRadialGradient(cx, baseY - r * 0.35, r * 0.12, cx, baseY, r);
-    grad.addColorStop(0, 'rgba(255, 178, 92, 0.22)');
-    grad.addColorStop(0.72, 'rgba(224, 114, 42, 0.38)');
-    grad.addColorStop(1, 'rgba(124, 45, 18, 0.56)');
+    if (shocked) {
+      grad.addColorStop(0, 'rgba(224, 242, 254, 0.45)');
+      grad.addColorStop(0.65, 'rgba(56, 189, 248, 0.55)');
+      grad.addColorStop(1, 'rgba(14, 165, 233, 0.72)');
+    } else {
+      grad.addColorStop(0, 'rgba(255, 178, 92, 0.22)');
+      grad.addColorStop(0.72, 'rgba(224, 114, 42, 0.38)');
+      grad.addColorStop(1, 'rgba(124, 45, 18, 0.56)');
+    }
 
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -915,7 +1063,7 @@ export class TacticalRenderer {
     ctx.arc(cx, baseY, r, Math.PI, 0, false);
     ctx.closePath();
     ctx.clip();
-    ctx.fillStyle = 'rgba(255, 224, 178, 0.16)';
+    ctx.fillStyle = shocked ? 'rgba(186, 230, 253, 0.3)' : 'rgba(255, 224, 178, 0.16)';
     for (let i = 0; i < 5; i++) {
       const a = Math.PI + ((i + 0.5) / 5) * Math.PI;
       const wx = cx + Math.cos(a) * (r * 0.62) + Math.sin(t + i) * 8;
@@ -924,17 +1072,34 @@ export class TacticalRenderer {
       ctx.arc(wx, wy, r * 0.28, 0, Math.PI * 2);
       ctx.fill();
     }
+    if (shocked) {
+      // Crackling electric arcs racing across the smoke dome!
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 6; i++) {
+        const a1 = Math.PI + (i / 6) * Math.PI;
+        const a2 = Math.PI + ((i + 1) / 6) * Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a1) * r * 0.85, baseY + Math.sin(a1) * r * 0.85);
+        ctx.lineTo(
+          cx + Math.cos((a1 + a2) * 0.5) * r * (0.55 + Math.random() * 0.35),
+          baseY + Math.sin((a1 + a2) * 0.5) * r * (0.55 + Math.random() * 0.35)
+        );
+        ctx.lineTo(cx + Math.cos(a2) * r * 0.85, baseY + Math.sin(a2) * r * 0.85);
+        ctx.stroke();
+      }
+    }
     ctx.restore();
 
     // Crisp glowing semicircular dome rim
-    ctx.strokeStyle = 'rgba(255, 198, 128, 0.78)';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = shocked ? 'rgba(125, 211, 252, 0.95)' : 'rgba(255, 198, 128, 0.78)';
+    ctx.lineWidth = shocked ? 6 : 4;
     ctx.beginPath();
     ctx.arc(cx, baseY, r - 2, Math.PI, 0, false);
     ctx.stroke();
 
     // Ground base seal line of the dome
-    ctx.strokeStyle = 'rgba(251, 146, 60, 0.72)';
+    ctx.strokeStyle = shocked ? 'rgba(56, 189, 248, 0.9)' : 'rgba(251, 146, 60, 0.72)';
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(cx - r, baseY);
@@ -942,14 +1107,16 @@ export class TacticalRenderer {
     ctx.stroke();
 
     // Small tag above dome apex
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.76)';
-    ctx.beginPath();
-    ctx.roundRect(cx - 64, baseY - r - 28, 128, 22, 999);
-    ctx.fill();
-    ctx.fillStyle = '#fdba74';
-    ctx.font = '900 11.5px "Noto Sans JP", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('スカイスモーク (透過)', cx, baseY - r - 13);
+    if (!shocked) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.76)';
+      ctx.beginPath();
+      ctx.roundRect(cx - 64, baseY - r - 28, 128, 22, 999);
+      ctx.fill();
+      ctx.fillStyle = '#fdba74';
+      ctx.font = '900 11.5px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('スカイスモーク (透過)', cx, baseY - r - 13);
+    }
     ctx.restore();
   }
 
@@ -1213,6 +1380,314 @@ export class TacticalRenderer {
     ctx.fillStyle = '#fef08a';
     ctx.fillText(text, 0, stripH / 2 - 16, WORLD_W - 36);
 
+    ctx.restore();
+  }
+
+  private drawEdgeFlashes(ctx: CanvasRenderingContext2D, state: SimState) {
+    ctx.save();
+    for (const ef of state.edgeFlashes) {
+      const alpha = Math.max(0, 1 - ef.life / ef.maxLife);
+      const x = ef.side === 'left' ? 0 : WORLD_W;
+      const grad = ctx.createRadialGradient(x, ef.y, 4, x, ef.y, ef.radius);
+      grad.addColorStop(0, `rgba(255, 255, 255, ${alpha * 0.9})`);
+      grad.addColorStop(0.45, ef.color);
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, ef.y, ef.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawScorchMarks(ctx: CanvasRenderingContext2D, state: SimState) {
+    ctx.save();
+    for (const sm of state.scorchMarks) {
+      const grad = ctx.createRadialGradient(sm.x, GROUND_Y, 4, sm.x, GROUND_Y, sm.radius);
+      grad.addColorStop(0, `rgba(15, 23, 42, ${sm.alpha})`);
+      grad.addColorStop(0.65, `rgba(30, 41, 59, ${sm.alpha * 0.55})`);
+      grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(sm.x, GROUND_Y + 2, sm.radius, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawLandingShadows(ctx: CanvasRenderingContext2D, state: SimState) {
+    ctx.save();
+    for (const arrow of state.arrows) {
+      if (!arrow.active || arrow.vy <= 0) continue;
+      if (arrow.x < -20 || arrow.x > WORLD_W + 20) continue;
+      const heightRatio = Math.max(0, Math.min(1, (GROUND_Y - arrow.y) / 1400));
+      const rx = 18 + heightRatio * 54;
+      const ry = 5 + heightRatio * 10;
+      const color = arrow.index === 1 ? '#38bdf8' : '#facc15';
+      const alpha = 0.25 + (1 - heightRatio) * 0.65;
+
+      // Ground dark landing shadow
+      ctx.fillStyle = `rgba(15, 23, 42, ${alpha * 0.45})`;
+      ctx.beginPath();
+      ctx.ellipse(arrow.x, GROUND_Y + 2, rx * 0.75, ry * 0.75, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Shrinking glowing target ring so players feel the exact drop!
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(arrow.x, GROUND_Y + 1, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Vertical faint drop laser when close!
+      if (heightRatio < 0.45) {
+        ctx.setLineDash([6, 6]);
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = (0.45 - heightRatio) * 1.1;
+        ctx.beginPath();
+        ctx.moveTo(arrow.x, Math.max(0, arrow.y));
+        ctx.lineTo(arrow.x, GROUND_Y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawBrimSpray(ctx: CanvasRenderingContext2D, state: SimState) {
+    ctx.save();
+    ctx.globalAlpha = state.brimSprayAlpha * 0.92;
+    ctx.translate(SPIKE_X + 10, GROUND_Y - 125);
+    ctx.rotate(-0.14);
+
+    // Graffiti splatter backing
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.beginPath();
+    ctx.roundRect(-64, -34, 128, 64, 16);
+    ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.font = '900 32px "Rajdhani", "Noto Sans JP", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#0f172a';
+    ctx.strokeText('EZ!! w', 0, 10);
+    ctx.fillStyle = '#fde047';
+    ctx.fillText('EZ!! w', 0, 10);
+    ctx.restore();
+  }
+
+  private drawFlyingProps(ctx: CanvasRenderingContext2D, state: SimState) {
+    // 1. Brimstone's flying Orange Beret!
+    if (state.beretProp.active) {
+      const b = state.beretProp;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.rot);
+      ctx.fillStyle = '#ea580c';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(-28, 4);
+      ctx.quadraticCurveTo(-20, -22, 16, -16);
+      ctx.quadraticCurveTo(36, -10, 26, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Gold VALORANT chevron emblem on beret
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(-10, -10, 10, 10);
+      ctx.restore();
+    }
+
+    // 2. Offscreen Ally blasted flying across the screen on TK!
+    if (state.flyingAlly.active) {
+      const f = state.flyingAlly;
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.rot);
+
+      // Comedic spinning ally silhouette (Sage teal & white cloak)
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.5;
+      ctx.fillStyle = '#14b8a6';
+      ctx.beginPath();
+      ctx.roundRect(-18, -32, 36, 56, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Head + dark ponytail flying wild
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.arc(-8, -50, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fde2c4';
+      ctx.beginPath();
+      ctx.arc(4, -44, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Spinning white-eyed panic face
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(8, -46, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(9, -37, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Flailing limbs
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(-16, -20);
+      ctx.lineTo(-42, -36);
+      ctx.moveTo(16, -20);
+      ctx.lineTo(42, -32);
+      ctx.moveTo(-10, 22);
+      ctx.lineTo(-26, 48);
+      ctx.moveTo(10, 22);
+      ctx.lineTo(28, 46);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private drawShockwaves(ctx: CanvasRenderingContext2D, state: SimState) {
+    ctx.save();
+    for (const sw of state.shockwaves) {
+      const alpha = Math.max(0, 1 - sw.life / sw.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = sw.color;
+      ctx.lineWidth = 2 + alpha * 6;
+      ctx.shadowColor = sw.color;
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawSparks(ctx: CanvasRenderingContext2D, state: SimState) {
+    ctx.save();
+    for (const sp of state.sparks) {
+      const alpha = Math.max(0, 1 - sp.life / sp.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.save();
+      ctx.translate(sp.x, sp.y);
+      if (sp.rot) ctx.rotate(sp.rot);
+
+      if (sp.kind === 'shell') {
+        // Spinning golden brass bullet casing
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(-4, -2, 8, 4);
+        ctx.strokeRect(-4, -2, 8, 4);
+      } else if (sp.kind === 'star') {
+        // Golden comic victory star!
+        ctx.fillStyle = sp.color;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const r = i % 2 === 0 ? sp.size : sp.size * 0.42;
+          const a = (i / 8) * Math.PI * 2;
+          if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (sp.kind === 'sweat') {
+        // Comical anime blue sweat drop!
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -sp.size);
+        ctx.quadraticCurveTo(sp.size, sp.size * 0.4, 0, sp.size);
+        ctx.quadraticCurveTo(-sp.size, sp.size * 0.4, 0, -sp.size);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Crisp glowing electric spark streak
+        ctx.strokeStyle = sp.color;
+        ctx.lineWidth = sp.size * 0.7;
+        ctx.shadowColor = sp.color;
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.moveTo(-sp.vx * 0.025, -sp.vy * 0.025);
+        ctx.lineTo(0, 0);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  private drawImpactFrame(ctx: CanvasRenderingContext2D, timer: number) {
+    // High-contrast Sakuga Manga Black-and-White Lightning Impact Frame!
+    const invert = Math.floor(timer * 40) % 2 === 0;
+    ctx.save();
+    ctx.fillStyle = invert ? 'rgba(255, 255, 255, 0.84)' : 'rgba(9, 13, 22, 0.84)';
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+    // Jagged anime lightning rays radiating from Spike/Brim center
+    const cx = SPIKE_X + 20;
+    const cy = GROUND_Y - 120;
+    ctx.strokeStyle = invert ? '#090d16' : '#ffffff';
+    ctx.lineWidth = 7;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + timer * 12;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 45, cy + Math.sin(a) * 45);
+      ctx.lineTo(cx + Math.cos(a + 0.09) * 240, cy + Math.sin(a + 0.09) * 240);
+      ctx.lineTo(cx + Math.cos(a - 0.04) * 560, cy + Math.sin(a - 0.04) * 560);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawPerfectSyncStamp(ctx: CanvasRenderingContext2D, timer: number) {
+    const progress = Math.min(1, (2.6 - timer) * 6);
+    const scale = 1.65 - 0.65 * Math.min(1, progress);
+    const alpha = timer < 0.45 ? timer / 0.45 : 1;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(WORLD_W / 2, 188);
+    ctx.rotate(-0.07);
+    ctx.scale(scale, scale);
+
+    // Radiant golden ribbon badge
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.roundRect(-218, -36, 436, 72, 14);
+    ctx.fill();
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 5;
+    ctx.shadowColor = '#facc15';
+    ctx.shadowBlur = 20;
+    ctx.stroke();
+
+    ctx.font = '900 22px "Noto Sans JP", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText('⚡ 神シンクロ!! ⚡', 0, -8);
+
+    ctx.font = '900 27px "Rajdhani", "Noto Sans JP", sans-serif';
+    ctx.fillStyle = '#fde047';
+    ctx.fillText('PERFECT DOUBLE SHOCK!!', 0, 24);
     ctx.restore();
   }
 }
